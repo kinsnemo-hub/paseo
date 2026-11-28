@@ -13,6 +13,7 @@ import {
 import {
   classifyForResolution,
   fetchDaemonResolution,
+  resolveMissingAuthoredRelativeFile,
   type AssistantFileLinkResolution,
   type AssistantFileLinkSource,
   type AssistantFileLinkContext,
@@ -20,6 +21,8 @@ import {
 
 export interface UseFileLinkResult {
   target: InlinePathTarget | null;
+  canResolveFile: boolean;
+  resolveTarget: () => Promise<InlinePathTarget | null>;
   tooltipPath: string | null;
   onHoverIn: () => void;
   onPress: () => void;
@@ -132,6 +135,35 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
     open(stableSource, "preferred");
   });
 
+  const resolveTarget = useStableEvent(async () => {
+    const captured = context.configRef.current;
+    const currentResolution = classifyForResolution(stableSource, captured);
+    let file: InlinePathTarget;
+    if (currentResolution.kind === "needsLookup") {
+      file = await lookupAssistantFileLink({
+        resolution: currentResolution,
+        serverId: captured.serverId,
+        workspaceRoot: captured.workspaceRoot,
+        getDirectorySuggestions: context.getDirectorySuggestions,
+        queryClient,
+      });
+    } else if (currentResolution.value.kind === "file") {
+      file = await resolveMissingAuthoredRelativeFile({
+        source: stableSource,
+        target: currentResolution.value.target,
+        workspaceRoot: captured.workspaceRoot,
+        getDirectorySuggestions: context.getDirectorySuggestions,
+      });
+    } else {
+      return null;
+    }
+    const current = context.configRef.current;
+    return current.serverId === captured.serverId &&
+      current.workspaceRoot === captured.workspaceRoot
+      ? file
+      : null;
+  });
+
   const target = useMemo(() => {
     if (resolution.kind === "resolved") {
       return resolution.value.kind === "file" ? resolution.value.target : null;
@@ -140,9 +172,10 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
   }, [query.data, resolution]);
 
   const tooltipPath = target ? formatFileLinkTooltipPath({ target, workspaceRoot }) : null;
+  const canResolveFile = resolution.kind === "needsLookup" || resolution.value.kind === "file";
   return useMemo(
-    () => ({ target, tooltipPath, onHoverIn, onPress, open }),
-    [target, tooltipPath, onHoverIn, onPress, open],
+    () => ({ target, canResolveFile, resolveTarget, tooltipPath, onHoverIn, onPress, open }),
+    [target, canResolveFile, resolveTarget, tooltipPath, onHoverIn, onPress, open],
   );
 }
 
@@ -184,6 +217,7 @@ function openAssistantFileLink(input: {
 
   if (capturedResolution.kind === "resolved") {
     void dispatchResolvedLink({
+      source: input.source,
       resolution: capturedResolution,
       disposition: input.disposition,
       capturedServerId: capturedConfig.serverId,
@@ -193,26 +227,14 @@ function openAssistantFileLink(input: {
     return;
   }
 
-  const capturedQueryKey = assistantFileLinkQueryKey({
-    serverId: capturedConfig.serverId,
-    workspaceRoot: capturedConfig.workspaceRoot,
-    resolution: capturedResolution,
-  });
-
   const run = async () => {
     try {
-      const target = await input.queryClient.fetchQuery({
-        queryKey: capturedQueryKey,
-        queryFn: () =>
-          fetchDaemonResolution({
-            ambiguousQuery: capturedResolution.ambiguousQuery,
-            token: capturedResolution.token,
-            target: capturedResolution.target,
-            workspaceRoot: capturedConfig.workspaceRoot,
-            getDirectorySuggestions: input.context.getDirectorySuggestions,
-          }),
-        retry: 0,
-        staleTime: Infinity,
+      const target = await lookupAssistantFileLink({
+        resolution: capturedResolution,
+        serverId: capturedConfig.serverId,
+        workspaceRoot: capturedConfig.workspaceRoot,
+        getDirectorySuggestions: input.context.getDirectorySuggestions,
+        queryClient: input.queryClient,
       });
       await dispatchFileTarget({
         target,
@@ -233,6 +255,28 @@ function openAssistantFileLink(input: {
   };
 
   void run();
+}
+
+function lookupAssistantFileLink(input: {
+  resolution: Extract<AssistantFileLinkResolution, { kind: "needsLookup" }>;
+  serverId?: string;
+  workspaceRoot?: string;
+  getDirectorySuggestions: AssistantFileLinkResolverContextValue["getDirectorySuggestions"];
+  queryClient: ReturnType<typeof useQueryClient>;
+}) {
+  return input.queryClient.fetchQuery({
+    queryKey: assistantFileLinkQueryKey(input),
+    queryFn: () =>
+      fetchDaemonResolution({
+        ambiguousQuery: input.resolution.ambiguousQuery,
+        token: input.resolution.token,
+        target: input.resolution.target,
+        workspaceRoot: input.workspaceRoot,
+        getDirectorySuggestions: input.getDirectorySuggestions,
+      }),
+    retry: 0,
+    staleTime: Infinity,
+  });
 }
 
 function canOpenAssistantFileLink(
@@ -278,6 +322,7 @@ function assistantFileLinkQueryKey(input: {
 }
 
 async function dispatchResolvedLink(input: {
+  source: AssistantFileLinkSource;
   resolution: Extract<AssistantFileLinkResolution, { kind: "resolved" }>;
   disposition: OpenFileDisposition;
   capturedServerId?: string;
@@ -286,8 +331,14 @@ async function dispatchResolvedLink(input: {
 }) {
   const { value } = input.resolution;
   if (value.kind === "file") {
-    await dispatchFileTarget({
+    const target = await resolveMissingAuthoredRelativeFile({
+      source: input.source,
       target: value.target,
+      workspaceRoot: input.capturedWorkspaceRoot,
+      getDirectorySuggestions: input.context.getDirectorySuggestions,
+    });
+    await dispatchFileTarget({
+      target,
       disposition: input.disposition,
       capturedServerId: input.capturedServerId,
       capturedWorkspaceRoot: input.capturedWorkspaceRoot,

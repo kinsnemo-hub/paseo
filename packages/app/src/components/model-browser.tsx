@@ -58,6 +58,7 @@ import { ICON_SIZE, type Theme } from "@/styles/theme";
 import {
   groupProfilesByProviderModel,
   resolveInitialModelBrowserView,
+  groupRowsByModelProvider,
   resolveModelBrowserAllView,
   type ModelBrowserView,
 } from "@/components/model-browser-view";
@@ -211,7 +212,7 @@ export interface ModelBrowserState {
   prepareToOpen: () => void;
   showAll: () => void;
   reset: () => void;
-  drillDown: (providerId: string, providerLabel: string) => void;
+  drillDown: (providerId: string, providerLabel: string, modelProvider?: string) => void;
 }
 
 interface ModelBrowserProps {
@@ -242,7 +243,7 @@ interface ModelBrowserContentProps extends Omit<ModelBrowserProps, "state" | "sc
   searchQuery: string;
   isSearchFocused: boolean;
   profiles: AgentProfilePicker | null;
-  onDrillDown: (providerId: string, providerLabel: string) => void;
+  onDrillDown: ModelBrowserState["drillDown"];
   scrolling: "sheet" | "independent";
   searchAllOnFocus: boolean;
   rootBrowseContent?: React.ReactNode;
@@ -342,8 +343,8 @@ export function useModelBrowser({
   }, [reset]);
 
   const drillDown = useCallback(
-    (providerId: string, providerLabel: string) => {
-      setView({ kind: "provider", providerId, providerLabel });
+    (providerId: string, providerLabel: string, modelProvider?: string) => {
+      setView({ kind: "provider", providerId, providerLabel, modelProvider });
       reset();
     },
     [reset],
@@ -370,7 +371,7 @@ export function useModelBrowser({
       };
     }
     return {
-      title: view.providerLabel,
+      title: view.modelProvider?.toUpperCase() ?? view.providerLabel,
       leading: (
         <ModelProviderGlyph
           provider={view.providerId}
@@ -379,7 +380,11 @@ export function useModelBrowser({
           tone="foreground"
         />
       ),
-      back: singleProviderView ? undefined : { onPress: showAll },
+      back: view.modelProvider
+        ? { onPress: () => drillDown(view.providerId, view.providerLabel) }
+        : singleProviderView
+          ? undefined
+          : { onPress: showAll },
       actions: (
         <ProviderSettingsAction
           serverId={serverId}
@@ -391,7 +396,7 @@ export function useModelBrowser({
         onChange: handleSearchQueryChange,
         onFocus: () => setIsSearchFocused(true),
         onBlur: () => setIsSearchFocused(false),
-        resetKey: `${view.providerId}:${searchResetKey}`,
+        resetKey: `${view.providerId}:${view.modelProvider ?? ""}:${searchResetKey}`,
         placeholder: t("modelSelector.searchPlaceholder"),
         autoFocus: autoFocusSearch,
         testID: "model-search-input",
@@ -399,6 +404,7 @@ export function useModelBrowser({
     };
   }, [
     autoFocusSearch,
+    drillDown,
     handleSearchQueryChange,
     searchResetKey,
     serverId,
@@ -1283,6 +1289,7 @@ function ProviderModelBrowserContent({
   selectedModel,
   normalizedQuery,
   onSelect,
+  onDrillDown,
   onApplyProfile,
   onEditProfiles,
   onCreateProfile,
@@ -1301,6 +1308,7 @@ function ProviderModelBrowserContent({
   selectedModel: string;
   normalizedQuery: string;
   onSelect: (provider: string, modelId: string) => void;
+  onDrillDown: ModelBrowserState["drillDown"];
   onApplyProfile?: (profileId: string) => void;
   onEditProfiles?: () => void;
   onCreateProfile?: (seed: AgentProfileSeed) => void;
@@ -1312,17 +1320,25 @@ function ProviderModelBrowserContent({
   scrolling: "sheet" | "independent";
 }) {
   const { t } = useTranslation();
-  const visibleRows = useMemo(
-    () => (provider ? filterAndRankModelRows(getProviderModelRows(provider), normalizedQuery) : []),
-    [normalizedQuery, provider],
+  const { groups, ungrouped } = useMemo(
+    () => groupRowsByModelProvider(provider ? getProviderModelRows(provider) : []),
+    [provider],
   );
+  const showDirectories = !view.modelProvider && !normalizedQuery && groups.size > 0;
+  const visibleRows = useMemo(() => {
+    if (view.modelProvider) {
+      return filterAndRankModelRows(groups.get(view.modelProvider) ?? [], normalizedQuery);
+    }
+    if (showDirectories || !provider) return ungrouped;
+    return filterAndRankModelRows(getProviderModelRows(provider), normalizedQuery);
+  }, [groups, normalizedQuery, provider, showDirectories, ungrouped, view.modelProvider]);
   const providerProfileRows = useMemo(
     () => profiles?.rows.filter((row) => row.provider === view.providerId) ?? [],
     [profiles, view.providerId],
   );
   const profileHeader = useMemo(
     () =>
-      normalizedQuery.length === 0 && showProfilesSection && profiles ? (
+      normalizedQuery.length === 0 && !view.modelProvider && showProfilesSection && profiles ? (
         <AgentProfilesPickerContent
           rows={providerProfileRows}
           onApplyProfile={onApplyProfile}
@@ -1336,6 +1352,7 @@ function ProviderModelBrowserContent({
       profiles,
       providerProfileRows,
       showProfilesSection,
+      view.modelProvider,
     ],
   );
 
@@ -1361,9 +1378,25 @@ function ProviderModelBrowserContent({
       />
     );
   }
-  if (visibleRows.length === 0) {
+  if (visibleRows.length === 0 && !showDirectories) {
     return profileHeader ?? <ModelSearchEmptyState />;
   }
+  const header = showDirectories ? (
+    <View>
+      {profileHeader}
+      <GroupedProviderRows
+        providers={Array.from(groups, ([id, rows]) => ({
+          id,
+          label: id.toUpperCase(),
+          modelSelection: { kind: "models", rows },
+        }))}
+        serverId={serverId}
+        onDrillDown={(id) => onDrillDown(view.providerId, view.providerLabel, id)}
+      />
+    </View>
+  ) : (
+    profileHeader
+  );
   return (
     <ModelRowList
       serverId={serverId}
@@ -1371,7 +1404,7 @@ function ProviderModelBrowserContent({
       selectedProvider={selectedProvider}
       selectedModel={selectedModel}
       onSelect={onSelect}
-      header={profileHeader}
+      header={header}
       scrolling={scrolling}
       profiledLookup={profiledLookup}
       onCreateProfile={onCreateProfile}
@@ -1438,6 +1471,7 @@ function ModelBrowserContent({
         selectedModel={selectedModel}
         normalizedQuery={normalizedQuery}
         onSelect={onSelect}
+        onDrillDown={onDrillDown}
         onApplyProfile={onApplyProfile}
         onEditProfiles={onEditProfiles}
         onCreateProfile={onCreateProfile}

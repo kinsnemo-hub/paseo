@@ -209,6 +209,53 @@ export function classifyForResolution(
   };
 }
 
+/**
+ * Resolve an authored relative link against a nested file when the link's direct workspace path
+ * is a stale shorthand. Knowledge-base documents often link to sibling files by basename while
+ * the files live below a `knowledge/` directory.
+ */
+export async function resolveMissingAuthoredRelativeFile(input: {
+  source: AssistantFileLinkSource;
+  target: InlinePathTarget;
+  workspaceRoot?: string;
+  getDirectorySuggestions: GetDirectorySuggestions;
+}): Promise<InlinePathTarget> {
+  if (
+    input.source.sourceType === "inline-code" ||
+    isLinkifiedSource(input.source) ||
+    isAbsoluteInlineCodeToken(input.target.raw) ||
+    input.target.raw.startsWith("~/") ||
+    input.target.raw.endsWith("/")
+  ) {
+    return input.target;
+  }
+
+  const root = input.workspaceRoot?.trim();
+  if (!root) return input.target;
+
+  const normalizedRoot = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalizedPath = input.target.path.replace(/\\/g, "/");
+  const prefix = `${normalizedRoot}/`;
+  if (!normalizedPath.startsWith(prefix)) return input.target;
+
+  const relative = normalizedPath.slice(prefix.length);
+  if (!relative || relative.includes("/") || !isFileLookingAssistantToken(encodeURI(relative))) {
+    return input.target;
+  }
+
+  try {
+    return await fetchDaemonResolution({
+      ambiguousQuery: relative,
+      token: input.source.href,
+      target: input.target,
+      workspaceRoot: root,
+      getDirectorySuggestions: input.getDirectorySuggestions,
+    });
+  } catch {
+    return input.target;
+  }
+}
+
 export function getAssistantFileLinkToken(source: AssistantFileLinkSource): string {
   return getAssistantFileLinkTokenInfo(source).token;
 }

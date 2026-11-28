@@ -7,6 +7,7 @@ import {
   classifyForResolution,
   fetchDaemonResolution,
   getAssistantFileLinkToken,
+  resolveMissingAuthoredRelativeFile,
   resolveMissingNestedRelativeFile,
   UnresolvedFileLinkError,
   type AssistantFileLinkContext,
@@ -60,6 +61,19 @@ it("keeps inferred paths and chat links rooted at the workspace", () => {
   });
   expect(classifyForResolution({ href: "https://example.com/docs" }, context)).toMatchObject({
     value: { kind: "external", url: "https://example.com/docs" },
+  });
+});
+
+it("resolves Dart filenames discovered in assistant prose", () => {
+  expect(
+    classifyForResolution(
+      { href: "example_catalog.dart", text: "example_catalog.dart", markup: "linkify" },
+      { workspaceRoot: "/repo" },
+    ),
+  ).toMatchObject({
+    kind: "needsLookup",
+    ambiguousQuery: "example_catalog.dart",
+    target: { path: "/repo/example_catalog.dart" },
   });
 });
 
@@ -590,6 +604,58 @@ describe("resolveMissingNestedRelativeFile", () => {
       },
     ]);
     expect(result.path).toBe("C:/repo/repo-a/schema/x.md");
+  });
+});
+
+describe("resolveMissingAuthoredRelativeFile", () => {
+  it("resolves an authored basename inside a nested knowledge directory", async () => {
+    const { getDirectorySuggestions, searches } = suggestionsFromMap({
+      "example-guide.md": [{ path: "knowledge/example-guide.md", kind: "file" }],
+    });
+    const target = {
+      raw: "example-guide.md",
+      path: "/Users/test/project/example-guide.md",
+    };
+
+    await expect(
+      resolveMissingAuthoredRelativeFile({
+        source: { href: target.raw },
+        target,
+        workspaceRoot: "/Users/test/project",
+        getDirectorySuggestions,
+      }),
+    ).resolves.toEqual({
+      ...target,
+      path: "/Users/test/project/knowledge/example-guide.md",
+    });
+    expect(searches).toEqual([
+      {
+        query: "example-guide.md",
+        cwd: "/Users/test/project",
+        matchMode: "suffix",
+        limit: 1,
+      },
+    ]);
+  });
+
+  it("leaves linkified prose paths to the normal resolver", async () => {
+    const { getDirectorySuggestions, searches } = suggestionsFromMap({
+      "example-guide.md": [{ path: "knowledge/example-guide.md", kind: "file" }],
+    });
+    const target = {
+      raw: "example-guide.md",
+      path: "/Users/test/project/example-guide.md",
+    };
+
+    await expect(
+      resolveMissingAuthoredRelativeFile({
+        source: { href: target.raw, text: target.raw, markup: "linkify" },
+        target,
+        workspaceRoot: "/Users/test/project",
+        getDirectorySuggestions,
+      }),
+    ).resolves.toEqual(target);
+    expect(searches).toEqual([]);
   });
 });
 

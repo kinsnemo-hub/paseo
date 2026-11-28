@@ -19,6 +19,7 @@ export interface ProviderSelectionModelRow {
   favoriteKey: string;
   provider: string;
   providerLabel: string;
+  modelProvider?: string;
   modelId: string;
   modelLabel: string;
   description?: string;
@@ -65,9 +66,21 @@ function buildModelRows(
     providerLabel,
     modelId: model.id,
     modelLabel: model.label,
+    modelProvider: resolveModelProvider(model),
     description: model.description ?? model.id,
     isDefault: model.isDefault,
   }));
+}
+
+function resolveModelProvider(model: AgentModelDefinition): string | undefined {
+  const providerId = model.metadata?.providerId;
+  if (typeof providerId === "string" && providerId.trim()) return providerId.trim();
+  const group = model.metadata?.group;
+  if (typeof group === "string" && group.trim()) return group.trim();
+  const separator = model.id.indexOf("/");
+  return separator > 0 && separator < model.id.length - 1
+    ? model.id.slice(0, separator)
+    : undefined;
 }
 
 function buildSyntheticDefaultRow(
@@ -249,7 +262,13 @@ export function matchesModelSearch(
 }
 
 function getModelRowSearchFields(row: ProviderSelectionModelRow): string[] {
-  return [row.modelLabel, row.modelId, row.providerLabel, row.description ?? ""];
+  return [
+    row.modelLabel,
+    row.modelId,
+    row.providerLabel,
+    row.description ?? "",
+    row.modelProvider ?? "",
+  ];
 }
 
 export function scoreModelRow(row: ProviderSelectionModelRow, normalizedQuery: string) {

@@ -9,6 +9,7 @@ export const ASSISTANT_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
   "css",
   "cts",
   "cxx",
+  "dart",
   "env",
   "fish",
   "go",

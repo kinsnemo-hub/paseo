@@ -35,6 +35,32 @@ import {
   SidebarWorkspaceArchiveButton,
 } from "@/components/sidebar/sidebar-workspace-menu";
 import { useWorkspaceLabelDefinitions } from "@/workspace-labels";
+import { getDesktopHost } from "@/desktop/host";
+
+const workspaceShimmerCss = `
+  @media (prefers-reduced-motion: no-preference) {
+    .paseo-workspace-shimmer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    .paseo-workspace-shimmer::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 25%, rgba(80, 160, 245, 0.2), transparent 75%);
+      animation: paseo-workspace-shimmer 2.6s linear infinite;
+    }
+
+    @keyframes paseo-workspace-shimmer {
+      from { transform: translateX(-100%); }
+      70%, to { transform: translateX(100%); }
+    }
+  }
+`;
 
 const needsInputColorMapping = (theme: Theme) => ({
   color: theme.colors.surface0,
@@ -145,6 +171,17 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
 
   return (
     <View style={styles.workspaceRowContent}>
+      {workspace.statusBucket === "running" &&
+      !isLoading &&
+      !isCreating &&
+      getDesktopHost()?.platform === "win32" ? (
+        <>
+          <style href="paseo-workspace-shimmer" precedence="default">
+            {workspaceShimmerCss}
+          </style>
+          <div aria-hidden="true" className="paseo-workspace-shimmer" />
+        </>
+      ) : null}
       <View style={styles.workspaceRowMain}>
         {leadingProjectName ? (
           <ProjectStatusIndicator

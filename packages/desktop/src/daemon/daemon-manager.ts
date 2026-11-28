@@ -227,11 +227,13 @@ function resolveDesktopAppVersion(): string {
 
 export async function resolveDesktopDaemonStatus(): Promise<DesktopDaemonStatus> {
   const home = getPaseoHome();
+  let instance: DaemonInstance | null = null;
 
   try {
     // The app polls this while no local daemon runs. Answer that case in-process,
     // since launching the CLI once per poll keeps spawning processes while idle.
-    if (!(await readDaemonInstance(home))) {
+    instance = await readDaemonInstance(home);
+    if (!instance) {
       return statusFromDaemonProbe({ localDaemon: "stopped" }, home);
     }
 
@@ -247,7 +249,7 @@ export async function resolveDesktopDaemonStatus(): Promise<DesktopDaemonStatus>
     const errorMessage = error instanceof Error ? error.message : String(error);
     logDesktopDaemonLifecycle("resolveStatus failed", { error: errorMessage });
     return {
-      serverId: "",
+      serverId: instance?.serverId ?? "",
       status: "errored",
       listen: null,
       hostname: null,

@@ -181,11 +181,19 @@ export function parseFileProtocolUrl(value: string): InlinePathTarget | null {
     return null;
   }
 
+  const windowsLineTarget = !parsedUrl.hash && parseWindowsLineTarget(normalizedPath);
   return {
     raw: value,
-    path: normalizedPath,
-    ...lines,
+    path: windowsLineTarget ? windowsLineTarget.path : normalizedPath,
+    lineStart: windowsLineTarget ? windowsLineTarget.lineStart : lines.lineStart,
+    lineEnd: windowsLineTarget ? windowsLineTarget.lineEnd : lines.lineEnd,
   };
+}
+
+function parseWindowsLineTarget(path: string): InlinePathTarget | null {
+  return /^[A-Za-z]:\//.test(path) && INLINE_COLON_LINE_SUFFIX.test(path)
+    ? parseInlinePathToken(path)
+    : null;
 }
 
 function parseAssistantInlinePathLink(
@@ -355,7 +363,7 @@ function parseWindowsFileLink(
   raw: string,
   options: Pick<AssistantHrefParseOptions, "decodeHref"> = {},
 ): InlinePathTarget | null {
-  const windowsPathMatch = trimmed.match(/^([A-Za-z]:[\\/][^?#]*)(#[^?]+)?$/);
+  const windowsPathMatch = trimmed.match(/^([A-Za-z](?::|%3a)[\\/][^?#]*)(#[^?]+)?$/i);
   if (!windowsPathMatch) {
     return null;
   }
@@ -365,7 +373,7 @@ function parseWindowsFileLink(
     pathPart = safeDecodeURIComponent(pathPart);
   }
   const normalizedPath = normalizePathToken(pathPart);
-  if (!normalizedPath) {
+  if (!normalizedPath || !/^[A-Za-z]:\//.test(normalizedPath)) {
     return null;
   }
 
@@ -374,10 +382,12 @@ function parseWindowsFileLink(
     return null;
   }
 
+  const lineTarget = !windowsPathMatch[2] && parseWindowsLineTarget(normalizedPath);
   return {
     raw,
-    path: normalizedPath,
-    ...lines,
+    path: lineTarget ? lineTarget.path : normalizedPath,
+    lineStart: lineTarget ? lineTarget.lineStart : lines.lineStart,
+    lineEnd: lineTarget ? lineTarget.lineEnd : lines.lineEnd,
   };
 }
 
@@ -440,7 +450,7 @@ function parseLocalPathParts(
   const beforeHash = hashIndex >= 0 ? normalized.slice(0, hashIndex) : normalized;
   const hash = hashIndex >= 0 ? normalized.slice(hashIndex) : "";
   const fragmentLines = parseLineFragment(hash);
-  if (!fragmentLines) {
+  if (!fragmentLines && !options.explicitLink) {
     return null;
   }
 
@@ -479,7 +489,7 @@ function parseLocalPathParts(
 
   return {
     path: decodedBeforeHash,
-    lines: fragmentLines,
+    lines: fragmentLines ?? { lineStart: undefined, lineEnd: undefined },
   };
 }
 

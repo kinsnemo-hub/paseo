@@ -162,6 +162,28 @@ describe("daemon-manager commands", () => {
     expect(status.error).toBeTruthy();
   });
 
+  it("preserves the live local server identity when the CLI status probe fails", async () => {
+    mkdirSync(mocks.paseoHome);
+    writeFileSync(
+      path.join(mocks.paseoHome, "paseo.pid"),
+      JSON.stringify({
+        pid: process.pid,
+        startedAt: new Date().toISOString(),
+        hostname: hostname(),
+        uid: process.getuid?.() ?? 0,
+        listen: "127.0.0.1:6767",
+        serverId: "srv_local",
+      }),
+    );
+    mocks.runExternalCliJsonCommand.mockRejectedValue(new Error("Unsupported daemon config"));
+
+    await expect(createDaemonCommandHandlers().desktop_daemon_status()).resolves.toMatchObject({
+      serverId: "srv_local",
+      status: "errored",
+      error: "Unsupported daemon config",
+    });
+  });
+
   it("returns a local credential only for its live managed daemon listen", async () => {
     mkdirSync(mocks.paseoHome);
     const token = "a".repeat(43);

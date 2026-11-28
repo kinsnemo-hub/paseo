@@ -271,6 +271,21 @@ describe("parseAssistantFileLink", () => {
     });
   });
 
+  it("keeps authored Markdown heading fragments on relative file links", () => {
+    expect(
+      parseAssistantFileLink("example-guide.md#26-示例章节", {
+        workspaceRoot: "/Users/test/project",
+        explicitLink: true,
+        decodeHref: true,
+      }),
+    ).toEqual({
+      raw: "example-guide.md#26-示例章节",
+      path: "/Users/test/project/example-guide.md",
+      lineStart: undefined,
+      lineEnd: undefined,
+    });
+  });
+
   it("parses absolute POSIX hrefs inside the active workspace", () => {
     expect(
       parseAssistantFileLink("/Users/test/project/src/app.tsx#L33", {
@@ -333,6 +348,21 @@ describe("parseAssistantFileLink", () => {
       path: "/tmp/outside.txt",
       lineStart: undefined,
       lineEnd: undefined,
+    });
+  });
+
+  it.each([
+    "F:/example/shared/AGENTS.md:40",
+    "F:/example/shared/AGENTS.md%3A40",
+    "F%3A/example/shared/AGENTS.md%3a40",
+    "file:///F:/example/shared/AGENTS.md:40",
+    "file:///F:/example/shared/AGENTS.md%3A40",
+  ])("keeps the Windows line marker out of the file path for %s", (href) => {
+    expect(
+      parseAssistantFileLink(href, { workspaceRoot: "F:/example/project", decodeHref: true }),
+    ).toMatchObject({
+      path: "F:/example/shared/AGENTS.md",
+      lineStart: 40,
     });
   });
 

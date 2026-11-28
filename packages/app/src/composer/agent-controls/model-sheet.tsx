@@ -196,7 +196,10 @@ export function CompactModelSheet({
   const rootHeader = useMemo(
     () => ({
       ...rootBrowser.header,
-      title: t("modelSelector.selectModel"),
+      title:
+        rootBrowser.view.kind === "provider" && rootBrowser.view.modelProvider
+          ? rootBrowser.header.title
+          : t("modelSelector.selectModel"),
       search:
         rootBrowser.header.search && !canSwitchProvider
           ? {
@@ -205,15 +208,19 @@ export function CompactModelSheet({
             }
           : rootBrowser.header.search,
     }),
-    [canSwitchProvider, rootBrowser.header, t],
+    [canSwitchProvider, rootBrowser.header, rootBrowser.view, t],
   );
 
   const open = useCallback(() => {
     Keyboard.dismiss();
-    rootBrowser.showAll();
+    if (usesBottomSheet || availableProviders.length !== 1) {
+      rootBrowser.showAll();
+    } else {
+      rootBrowser.prepareToOpen();
+    }
     setIsOpen(true);
     onOpen?.();
-  }, [onOpen, rootBrowser]);
+  }, [availableProviders.length, onOpen, rootBrowser, usesBottomSheet]);
 
   const close = useCallback(() => {
     setIsModelBrowserOpen(false);

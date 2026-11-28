@@ -7,7 +7,22 @@ import {
 
 export type ModelBrowserView =
   | { kind: "all" }
-  | { kind: "provider"; providerId: string; providerLabel: string };
+  | { kind: "provider"; providerId: string; providerLabel: string; modelProvider?: string };
+
+export function groupRowsByModelProvider(rows: ProviderSelectionModelRow[]) {
+  const groups = new Map<string, ProviderSelectionModelRow[]>();
+  const ungrouped: ProviderSelectionModelRow[] = [];
+  for (const row of rows) {
+    if (!row.modelProvider) {
+      ungrouped.push(row);
+      continue;
+    }
+    const group = groups.get(row.modelProvider);
+    if (group) group.push(row);
+    else groups.set(row.modelProvider, [row]);
+  }
+  return { groups, ungrouped };
+}
 
 export function resolveModelBrowserScrolling({
   isNative,

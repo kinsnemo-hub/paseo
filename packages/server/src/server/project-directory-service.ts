@@ -1,24 +1,24 @@
+import { execFile } from "node:child_process";
 import { mkdir, readdir, rmdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, relative, resolve, sep, win32 } from "node:path";
+import { promisify } from "node:util";
 import type { ProjectCreateDirectoryErrorCode } from "@getpaseo/protocol/messages";
 import { expandTilde } from "../utils/path.js";
 import type { PersistedProjectRecord } from "./workspace-registry.js";
 
+const execFileAsync = promisify(execFile);
+
 export async function browseProjectDirectories(cwd?: string): Promise<string[]> {
   if (cwd === undefined) {
     if (process.platform !== "win32") return [parse(homedir()).root];
-    const drives = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => `${letter}:\\`);
-    const available = await Promise.all(
-      drives.map(async (drive) => {
-        try {
-          return (await stat(drive)).isDirectory() ? drive : null;
-        } catch {
-          return null;
-        }
-      }),
-    );
-    return available.filter((drive): drive is string => drive !== null);
+    const fsutil = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "fsutil.exe");
+    // Enumerating drive letters does not wait for disconnected network shares to reconnect.
+    const { stdout } = await execFileAsync(fsutil, ["fsinfo", "drives"], {
+      windowsHide: true,
+      timeout: 3_000,
+    });
+    return stdout.match(/\b[A-Z]:\\/g) ?? [];
   }
 
   const folder = expandTilde(cwd.trim());

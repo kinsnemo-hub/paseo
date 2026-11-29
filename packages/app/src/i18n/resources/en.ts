@@ -1,6 +1,28 @@
 import { pluginGallery } from "./plugin-gallery";
 
 export const en = {
+  fileShare: {
+    title: "Share to conversation",
+    search: "Search conversations",
+    loading: "Loading conversations…",
+    empty: "No available conversations.",
+    listFailed: "Could not load conversations. Refresh to try again.",
+    chooseHost: "Choose a host",
+    backToHosts: "Back to hosts",
+    noHosts: "No hosts are available.",
+    hostUnavailable: "Could not load conversations on this host. Refresh to try again.",
+    destinationOffline: "{{host}} is disconnected. Reconnect and try again.",
+    send: "Send file",
+    reading: "Reading file…",
+    uploading: "Uploading file…",
+    sending: "Sending file…",
+    tooLarge: "{{fileName}} exceeds the 50 MB attachment limit.",
+    incomplete: "The source host did not return the complete file.",
+    uploadFailed: "Could not upload the file to the destination host.",
+    failed: "Could not share the file.",
+    message: "Shared a file.",
+    sent: "File sent to {{conversation}}.",
+  },
   pluginCombobox: {
     searching: "Searching…",
     empty: "No results",

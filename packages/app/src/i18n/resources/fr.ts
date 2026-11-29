@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const fr: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "Recherche…",
     empty: "Aucun résultat",

@@ -2,6 +2,28 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
+  fileShare: {
+    title: "分享到会话",
+    search: "搜索会话",
+    loading: "正在加载会话…",
+    empty: "没有可用的会话。",
+    listFailed: "无法加载会话，请刷新后重试。",
+    chooseHost: "选择主机",
+    backToHosts: "返回主机列表",
+    noHosts: "没有可用的主机。",
+    hostUnavailable: "无法加载这台主机的会话，请刷新后重试。",
+    destinationOffline: "{{host}} 已断开，请重新连接后重试。",
+    send: "发送文件",
+    reading: "正在读取文件…",
+    uploading: "正在上传文件…",
+    sending: "正在发送文件…",
+    tooLarge: "{{fileName}} 超出 50 MB 的附件大小上限。",
+    incomplete: "原主机未返回完整文件。",
+    uploadFailed: "无法将文件上传到目标主机。",
+    failed: "无法分享文件。",
+    message: "分享了一个文件。",
+    sent: "文件已发送到「{{conversation}}」。",
+  },
   pluginCombobox: {
     searching: "搜索中…",
     empty: "无结果",

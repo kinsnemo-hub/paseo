@@ -94,6 +94,8 @@ import { confirmDialog } from "@/utils/confirm-dialog";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { SidebarStatusWorkspaceList } from "@/components/sidebar/sidebar-status-list";
 import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
+import type { SidebarHostGroup } from "@/components/sidebar/sidebar-projection";
+import { SidebarHostGroupHeader } from "@/components/sidebar/sidebar-host-group-header";
 import {
   SidebarWorkspaceContextMenu,
   SidebarWorkspaceMenu,
@@ -161,6 +163,7 @@ import { bySizing } from "@/components/ui/control-geometry";
 const workspaceKeyExtractor = (workspace: SidebarWorkspacePlacement) => workspace.workspaceKey;
 
 const projectViewKeyExtractor = (project: SidebarProjectEntry) => project.viewKey;
+const noHostBadges: ReadonlyMap<string, HostBadgeModel> = new Map();
 
 const WORKSPACE_STATUS_DOT_WIDTH = 14;
 const ThemedExternalLink = withUnistyles(ExternalLink);
@@ -217,6 +220,7 @@ function selectionForSelectedWorkspace(
 }
 
 interface SidebarWorkspaceListProps {
+  hostGroups: SidebarHostGroup[];
   workspaceGroups: SidebarWorkspaceGroup[];
   /** What `useProjectIcons` is asked for, straight from the projection. See `SidebarProjection`. */
   projectIconTargets: SidebarProjectIconTarget[];
@@ -1928,6 +1932,7 @@ function areProjectBlockSelectionsEqual(
 const MemoProjectBlock = memo(ProjectBlock, areProjectBlockPropsEqual);
 
 export function SidebarWorkspaceList({
+  hostGroups,
   workspaceGroups,
   projectIconTargets,
   pinnedGroups,
@@ -2024,6 +2029,7 @@ export function SidebarWorkspaceList({
       />
     ) : (
       <ProjectModeList
+        hostGroups={hostGroups}
         projects={projects}
         pinnedGroups={pinnedGroups}
         workspaceEntriesByKey={workspaceEntriesByKey}
@@ -2120,6 +2126,7 @@ function SidebarGroupedModeList({
 }
 
 function ProjectModeList({
+  hostGroups,
   projects,
   pinnedGroups,
   workspaceEntriesByKey,
@@ -2172,6 +2179,9 @@ function ProjectModeList({
   const togglePinnedCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.togglePinnedCollapsed,
   );
+  const toggleHostCollapsed = useSidebarCollapsedSectionsStore(
+    (state) => state.toggleWorkspaceGroupCollapsed,
+  );
 
   const manualSort = useSidebarViewStore((state) => state.workspaceSort === "manual");
   const getWorkspaceOrder = useSidebarOrderStore((state) => state.getWorkspaceOrder);
@@ -2185,7 +2195,7 @@ function ProjectModeList({
   );
   const selectionEnabled = isWorkspaceRoute;
   const activeWorkspaceSelection = useActiveWorkspaceSelection();
-  const { pinnedChats, unpinnedProjects } = pinnedGroups;
+  const { pinnedChats } = pinnedGroups;
   const [pinnedChatsExpanded, setPinnedChatsExpanded] = useState(false);
   const togglePinnedChatsExpanded = useCallback(
     () => setPinnedChatsExpanded((current) => !current),
@@ -2343,14 +2353,16 @@ function ProjectModeList({
     );
   }, []);
 
-  const runningProjectKeys = useMemo(() => {
-    const keys = new Set<string>();
+  const runningProjectKeysByHost = useMemo(() => {
+    const keysByHost = new Map<string, Set<string>>();
     for (const workspace of workspaceEntriesByKey.values()) {
       if (workspace.statusBucket === "running" && !workspace.archivingAt) {
+        const keys = keysByHost.get(workspace.serverId) ?? new Set<string>();
         keys.add(workspace.projectViewKey);
+        keysByHost.set(workspace.serverId, keys);
       }
     }
-    return keys;
+    return keysByHost;
   }, [workspaceEntriesByKey]);
 
   const renderProjectBlock = useCallback(
@@ -2368,7 +2380,9 @@ function ProjectModeList({
           project={item}
           workspaceEntriesByKey={workspaceEntriesByKey}
           collapsed={collapsedProjectKeys.has(item.viewKey)}
-          hasRunningWorkspace={runningProjectKeys.has(item.viewKey)}
+          hasRunningWorkspace={
+            runningProjectKeysByHost.get(item.hosts[0]?.serverId ?? "")?.has(item.viewKey) ?? false
+          }
           displayName={item.projectName}
           iconDataUri={projectIconByProjectViewKey.get(item.viewKey) ?? null}
           selectionEnabled={selectionEnabled}
@@ -2389,7 +2403,7 @@ function ProjectModeList({
           dragHandleProps={dragState.dragHandleProps}
           creatingWorkspaceIds={creatingWorkspaceIds}
           activeWorkspaceSelection={activeWorkspaceSelection}
-          hostBadgeByServerId={hostBadgeByServerId}
+          hostBadgeByServerId={noHostBadges}
           supportsMultiplicityByServerId={supportsMultiplicityByServerId}
           supportsPinningByServerId={supportsPinningByServerId}
           onToggleWorkspacePin={onToggleWorkspacePin}
@@ -2406,14 +2420,13 @@ function ProjectModeList({
       parentGestureRef,
       dragGestureHostActive,
       handleWorkspaceReorder,
-      hostBadgeByServerId,
       supportsMultiplicityByServerId,
       supportsPinningByServerId,
       onToggleWorkspacePin,
       onWorkspacePress,
       onToggleProjectCollapsed,
       projectIconByProjectViewKey,
-      runningProjectKeys,
+      runningProjectKeysByHost,
       selectionEnabled,
       shortcutIndexByWorkspaceKey,
       showShortcutBadges,
@@ -2495,20 +2508,27 @@ function ProjectModeList({
     projects.length === 0 ? (
       <SidebarProjectEmptyState onAddProject={onAddProject} onImportSession={onImportSession} />
     ) : (
-      <DraggableList
-        testID="sidebar-project-list"
-        data={unpinnedProjects}
-        keyExtractor={projectViewKeyExtractor}
-        renderItem={renderProject}
-        onDragEnd={handleProjectDragEnd}
-        extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
-        scrollEnabled={false}
-        useDragHandle
-        nestable={platformIsNative}
-        simultaneousGestureRef={parentGestureRef}
-        gestureHostPresented={dragGestureHostActive}
-        containerStyle={styles.projectListContainer}
-      />
+      hostGroups.map((group) => (
+        <View key={group.key} testID={`sidebar-host-group-${group.host.serverId}`}>
+          <SidebarHostGroupHeader group={group} onToggle={toggleHostCollapsed} />
+          {group.collapsed ? null : (
+            <DraggableList
+              testID="sidebar-project-list"
+              data={group.projects}
+              keyExtractor={projectViewKeyExtractor}
+              renderItem={renderProject}
+              onDragEnd={handleProjectDragEnd}
+              extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
+              scrollEnabled={false}
+              useDragHandle
+              nestable={platformIsNative}
+              simultaneousGestureRef={parentGestureRef}
+              gestureHostPresented={dragGestureHostActive}
+              containerStyle={styles.projectListContainer}
+            />
+          )}
+        </View>
+      ))
     );
 
   const content = (
@@ -2549,16 +2569,8 @@ function ProjectModeList({
           )}
         </View>
       ) : null}
-      {/* The header carries the display menu, which is the only way back out of a filter, so it
-        stays for as long as a filter is what emptied the list. It is absent only when the
-        sidebar is genuinely empty, where a section heading would sit over nothing.
-        Every filter that can empty this branch needs a term here: a project filter pinned to a
-        project whose chats are all pinned leaves `unpinnedProjects` empty, and without its term
-        the header would go with it, taking the only route back to the filter page. */}
-      {unpinnedProjects.length > 0 ||
-      hasActiveHostFilter ||
-      hasActiveProjectFilter ||
-      sidebarFilterEmpty
+      {/* Keep the display menu available when the filters hide every project. */}
+      {hostGroups.length > 0 || hasActiveHostFilter || hasActiveProjectFilter || sidebarFilterEmpty
         ? listHeaderComponent
         : null}
       {sidebarFilterEmpty ? <SidebarFilterEmptyState /> : projectBody}
@@ -2610,6 +2622,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   projectListContainer: {
     width: "100%",
+    paddingLeft: theme.spacing[4],
   },
   pinnedSection: {
     marginBottom: theme.spacing[1],

@@ -1216,6 +1216,17 @@ export const ja: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "公式リレー · {{endpoint}}",
+      customRelay: "カスタムリレー · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · 設定済み: {{relay}}",
+      lan: "LAN 直接接続",
+      directTcp: "直接接続",
+      directSocket: "ローカル接続",
+      directPipe: "ローカル接続",
+      remoteSsh: "SSH 接続",
+      routed: "別のホスト経由",
+    },
     view: {
       failed: "サイドバーのビューを読み込めませんでした。",
       useDefault: "デフォルトのビューを使用",
@@ -2671,6 +2682,17 @@ export const ja: TranslationResources = {
         description: "プロンプト間を移動するためのアウトラインを表示します",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "公式リレー · {{endpoint}}",
+          customRelay: "カスタムリレー · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · 設定済み: {{relay}}",
+          lan: "LAN 直接接続",
+          directTcp: "直接接続",
+          directSocket: "ローカル接続",
+          directPipe: "ローカル接続",
+          remoteSsh: "SSH 接続",
+          routed: "別のホスト経由",
+        },
         view: {
           title: "サイドバーのビュー",
           label: "ビュー",

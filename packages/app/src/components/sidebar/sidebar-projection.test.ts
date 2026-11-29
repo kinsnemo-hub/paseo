@@ -12,10 +12,11 @@ function makeWorkspace(
   statusBucket: SidebarWorkspaceEntry["statusBucket"] = "done",
   labels: string[] = [],
   projectViewKey = "project",
+  serverId = "srv",
 ) {
   const placement: SidebarWorkspacePlacement = {
-    workspaceKey: `srv:${id}`,
-    serverId: "srv",
+    workspaceKey: `${serverId}:${id}`,
+    serverId,
     workspaceId: id,
     projectViewKey,
     projectName: "Project",
@@ -41,6 +42,10 @@ function makeWorkspace(
     labels,
   };
   return { placement, entry };
+}
+
+function makeHost(serverId: string) {
+  return { serverId, label: `Host ${serverId}`, connections: [], preferredConnectionId: null };
 }
 
 function makeProject(
@@ -72,6 +77,7 @@ function projectionInput(options?: {
   const unpinned = makeWorkspace("unpinned", "needs_input");
   return {
     projects: [makeProject([pinned.placement, unpinned.placement])],
+    hosts: [makeHost("srv")],
     pinnedKeys: {
       pinnedWorkspaceKeys: [pinned.placement.workspaceKey],
       pinnedAtByKey: { [pinned.placement.workspaceKey]: "2026-07-12T12:00:00.000Z" },
@@ -129,9 +135,11 @@ describe("buildSidebarProjection", () => {
       for (const group of projection.workspaceGroups) {
         for (const entry of group.rows) renderedProjectViewKeys.add(entry.projectViewKey);
       }
-      for (const project of projection.pinnedGroups.unpinnedProjects) {
-        renderedProjectViewKeys.add(project.viewKey);
-        for (const entry of project.workspaces) renderedProjectViewKeys.add(entry.projectViewKey);
+      for (const hostGroup of projection.hostGroups) {
+        for (const project of hostGroup.projects) {
+          renderedProjectViewKeys.add(project.viewKey);
+          for (const entry of project.workspaces) renderedProjectViewKeys.add(entry.projectViewKey);
+        }
       }
 
       expect([...renderedProjectViewKeys].sort()).toEqual(["other-project", "project"]);
@@ -163,6 +171,53 @@ describe("buildSidebarProjection", () => {
     expect(projection.shortcutModel.shortcutTargets).toEqual([
       { serverId: "srv", workspaceId: "pinned" },
       { serverId: "srv", workspaceId: "unpinned" },
+    ]);
+  });
+
+  it("places each checkout of a shared project under its own host and follows the displayed shortcut order", () => {
+    const first = makeWorkspace("first");
+    const second = makeWorkspace("second", "done", [], "project", "remote");
+    const shared = makeProject([first.placement, second.placement]);
+    shared.hosts.push({
+      serverId: "remote",
+      projectId: "remote-project",
+      iconWorkingDir: "/remote/checkout",
+      worktreeSupport: "supported",
+    });
+    const input = {
+      ...projectionInput(),
+      projects: [shared],
+      hosts: [makeHost("remote"), makeHost("srv")],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([
+        [first.entry.workspaceKey, first.entry],
+        [second.entry.workspaceKey, second.entry],
+      ]),
+    };
+    const projection = buildSidebarProjection(input);
+    expect(projection.hostGroups.map(({ host }) => host.label)).toEqual([
+      "Host remote",
+      "Host srv",
+    ]);
+    expect(projection.hostGroups[0]?.projects[0]).toMatchObject({
+      viewKey: "project",
+      iconWorkingDir: "/remote/checkout",
+      hosts: [{ serverId: "remote", projectId: "remote-project" }],
+      workspaces: [second.placement],
+    });
+    expect(projection.hostGroups[1]?.projects[0]?.workspaces).toEqual([first.placement]);
+    expect(projection.shortcutModel.shortcutTargets).toEqual([
+      { serverId: "remote", workspaceId: "second" },
+      { serverId: "srv", workspaceId: "first" },
+    ]);
+
+    const collapsedProjection = buildSidebarProjection({
+      ...input,
+      collapsedWorkspaceGroupKeys: new Set(["host:remote"]),
+    });
+    expect(collapsedProjection.hostGroups.map(({ collapsed }) => collapsed)).toEqual([true, false]);
+    expect(collapsedProjection.shortcutModel.shortcutTargets).toEqual([
+      { serverId: "srv", workspaceId: "first" },
     ]);
   });
 

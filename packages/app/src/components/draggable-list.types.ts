@@ -52,6 +52,7 @@ export interface DraggableListProps<T> {
   showsVerticalScrollIndicator?: boolean;
   /** When false, disables internal scrolling (use outer list to scroll). */
   scrollEnabled?: boolean;
+  removeClippedSubviews?: boolean;
   /**
    * Web-only: when true, the drag can only be initiated from the handle props
    * passed to `renderItem` (prevents nested lists from fighting).

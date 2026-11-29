@@ -1221,6 +1221,17 @@ export const ru: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Официальный ретранслятор · {{endpoint}}",
+      customRelay: "Пользовательский ретранслятор · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Настроен: {{relay}}",
+      lan: "Прямое подключение по локальной сети",
+      directTcp: "Прямое подключение",
+      directSocket: "Локальное подключение",
+      directPipe: "Локальное подключение",
+      remoteSsh: "Подключение по SSH",
+      routed: "Через другой хост",
+    },
     view: {
       failed: "Не удалось загрузить вид боковой панели.",
       useDefault: "Использовать стандартный вид",
@@ -2693,6 +2704,17 @@ export const ru: TranslationResources = {
         description: "Показывать оглавление для перехода между запросами",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Официальный ретранслятор · {{endpoint}}",
+          customRelay: "Пользовательский ретранслятор · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Настроен: {{relay}}",
+          lan: "Прямое подключение по локальной сети",
+          directTcp: "Прямое подключение",
+          directSocket: "Локальное подключение",
+          directPipe: "Локальное подключение",
+          remoteSsh: "Подключение по SSH",
+          routed: "Через другой хост",
+        },
         view: {
           title: "Вид боковой панели",
           label: "Вид",

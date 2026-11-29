@@ -1232,6 +1232,17 @@ export const fr: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Relais officiel · {{endpoint}}",
+      customRelay: "Relais personnalisé · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configuré : {{relay}}",
+      lan: "Connexion LAN directe",
+      directTcp: "Connexion directe",
+      directSocket: "Connexion locale",
+      directPipe: "Connexion locale",
+      remoteSsh: "Connexion SSH",
+      routed: "Via un autre hôte",
+    },
     view: {
       failed: "Impossible de charger la vue de la barre latérale.",
       useDefault: "Utiliser la vue par défaut",
@@ -2705,6 +2716,17 @@ export const fr: TranslationResources = {
         description: "Afficher un plan pour naviguer entre les prompts",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Relais officiel · {{endpoint}}",
+          customRelay: "Relais personnalisé · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configuré : {{relay}}",
+          lan: "Connexion LAN directe",
+          directTcp: "Connexion directe",
+          directSocket: "Connexion locale",
+          directPipe: "Connexion locale",
+          remoteSsh: "Connexion SSH",
+          routed: "Via un autre hôte",
+        },
         view: {
           title: "Vue de la barre latérale",
           label: "Vue",

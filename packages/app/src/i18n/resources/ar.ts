@@ -1203,6 +1203,17 @@ export const ar: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "الوسيط الرسمي · {{endpoint}}",
+      customRelay: "وسيط مخصص · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · الوسيط المهيأ: {{relay}}",
+      lan: "اتصال مباشر عبر الشبكة المحلية",
+      directTcp: "اتصال مباشر",
+      directSocket: "اتصال محلي",
+      directPipe: "اتصال محلي",
+      remoteSsh: "اتصال SSH",
+      routed: "عبر مضيف آخر",
+    },
     view: {
       failed: "تعذر تحميل عرض الشريط الجانبي.",
       useDefault: "استخدام العرض الافتراضي",
@@ -2684,6 +2695,17 @@ export const ar: TranslationResources = {
         description: "عرض مخطط للتنقل بين المطالبات",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "الوسيط الرسمي · {{endpoint}}",
+          customRelay: "وسيط مخصص · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · الوسيط المهيأ: {{relay}}",
+          lan: "اتصال مباشر عبر الشبكة المحلية",
+          directTcp: "اتصال مباشر",
+          directSocket: "اتصال محلي",
+          directPipe: "اتصال محلي",
+          remoteSsh: "اتصال SSH",
+          routed: "عبر مضيف آخر",
+        },
         view: {
           title: "عرض الشريط الجانبي",
           label: "العرض",

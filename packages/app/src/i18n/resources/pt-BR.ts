@@ -1229,6 +1229,17 @@ export const ptBR: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Relay oficial · {{endpoint}}",
+      customRelay: "Relay personalizado · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+      lan: "Conexão LAN direta",
+      directTcp: "Conexão direta",
+      directSocket: "Conexão local",
+      directPipe: "Conexão local",
+      remoteSsh: "Conexão SSH",
+      routed: "Via outro host",
+    },
     view: {
       failed: "Não foi possível carregar a visualização da barra lateral.",
       useDefault: "Usar visualização padrão",
@@ -2686,6 +2697,17 @@ export const ptBR: TranslationResources = {
         description: "Mostrar uma estrutura para navegar entre prompts",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Relay oficial · {{endpoint}}",
+          customRelay: "Relay personalizado · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+          lan: "Conexão LAN direta",
+          directTcp: "Conexão direta",
+          directSocket: "Conexão local",
+          directPipe: "Conexão local",
+          remoteSsh: "Conexão SSH",
+          routed: "Via outro host",
+        },
         view: {
           title: "Visualização da barra lateral",
           label: "Visualização",

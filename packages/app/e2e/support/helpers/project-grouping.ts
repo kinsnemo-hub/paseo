@@ -45,14 +45,18 @@ export async function openProjectDirectoryWithHosts(
 
 export async function expectProjectContainsWorkspaces(
   page: Page,
-  input: { projectName: string; workspaceNames: string[] },
+  input: { projectName: string; workspaces: Array<{ serverId: string; name: string }> },
 ): Promise<void> {
-  const group = projectGroup(page, input.projectName);
-  await expect(group).toHaveCount(1, { timeout: PROJECT_VISIBILITY_TIMEOUT });
-  for (const workspaceName of input.workspaceNames) {
-    await expect(group.getByRole("button").filter({ hasText: workspaceName })).toBeVisible({
-      timeout: PROJECT_VISIBILITY_TIMEOUT,
-    });
+  await expect(projectGroup(page, input.projectName)).toHaveCount(input.workspaces.length, {
+    timeout: PROJECT_VISIBILITY_TIMEOUT,
+  });
+  for (const { serverId, name } of input.workspaces) {
+    const hostGroup = page.getByTestId(`sidebar-host-group-${serverId}`);
+    const project = hostGroup.getByRole("group", { name: input.projectName, exact: true });
+    await expect(project.getByRole("button").filter({ hasText: name })).toBeVisible();
+    for (const other of input.workspaces.filter((workspace) => workspace.serverId !== serverId)) {
+      await expect(project.getByRole("button").filter({ hasText: other.name })).toHaveCount(0);
+    }
   }
 }
 
@@ -67,8 +71,14 @@ export async function expectSeparateProjects(
   }
 }
 
-export async function beginWorkspaceFromProject(page: Page, projectName: string): Promise<void> {
-  const group = projectGroup(page, projectName);
+export async function beginWorkspaceFromProject(
+  page: Page,
+  projectName: string,
+  serverId: string,
+): Promise<void> {
+  const group = page
+    .getByTestId(`sidebar-host-group-${serverId}`)
+    .getByRole("group", { name: projectName, exact: true });
   await expect(group).toBeVisible({ timeout: PROJECT_VISIBILITY_TIMEOUT });
   await group.hover();
   await group.getByLabel(`Create a new workspace for ${projectName}`).click();
@@ -78,25 +88,20 @@ export async function beginWorkspaceFromProject(page: Page, projectName: string)
   );
 }
 
-export async function selectWorkspaceHost(page: Page, hostName: string): Promise<void> {
-  await page.getByRole("button", { name: "Host", exact: true }).click();
-  await page.getByRole("button", { name: hostName, exact: true }).click();
-  await expect(page.getByRole("button", { name: "Host", exact: true })).toContainText(hostName);
-}
-
 export async function createWorkspaceWithoutAgent(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Create", exact: true }).click();
 }
 
 export async function expectProjectWorkspaceCountForHost(
   page: Page,
-  input: { projectName: string; hostName: string; count: number },
+  input: { projectName: string; serverId: string; count: number },
 ): Promise<void> {
-  const group = projectGroup(page, input.projectName);
-  await expect(group.getByRole("button").filter({ hasText: input.hostName })).toHaveCount(
-    input.count,
-    { timeout: PROJECT_VISIBILITY_TIMEOUT },
-  );
+  const group = page
+    .getByTestId(`sidebar-host-group-${input.serverId}`)
+    .getByRole("group", { name: input.projectName, exact: true });
+  await expect(group.locator('[data-testid^="sidebar-workspace-row-"]')).toHaveCount(input.count, {
+    timeout: PROJECT_VISIBILITY_TIMEOUT,
+  });
 }
 
 export async function renameProject(page: Page, name: string): Promise<void> {
@@ -140,7 +145,7 @@ export async function openGroupedProjectWorkspace(
   projectName: string,
   workspaceName: string,
 ): Promise<void> {
-  await projectGroup(page, projectName)
+  await projectGroupWithWorkspace(page, projectName, workspaceName)
     .getByRole("button")
     .filter({ hasText: workspaceName })
     .click();

@@ -1195,6 +1195,17 @@ export const zhCN: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "官方中继 · {{endpoint}}",
+      customRelay: "自定义中继 · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · 已配置{{relay}}",
+      lan: "局域网直连",
+      directTcp: "直连",
+      directSocket: "本机连接",
+      directPipe: "本机连接",
+      remoteSsh: "SSH 连接",
+      routed: "通过其他主机连接",
+    },
     view: {
       failed: "无法加载侧边栏视图。",
       useDefault: "使用默认视图",
@@ -2621,6 +2632,17 @@ export const zhCN: TranslationResources = {
         description: "显示用于在提示词之间跳转的大纲",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "官方中继 · {{endpoint}}",
+          customRelay: "自定义中继 · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · 已配置{{relay}}",
+          lan: "局域网直连",
+          directTcp: "直连",
+          directSocket: "本机连接",
+          directPipe: "本机连接",
+          remoteSsh: "SSH 连接",
+          routed: "通过其他主机连接",
+        },
         view: {
           title: "侧边栏视图",
           label: "视图",

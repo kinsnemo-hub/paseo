@@ -1213,6 +1213,17 @@ export const en = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Official relay · {{endpoint}}",
+      customRelay: "Custom relay · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configured: {{relay}}",
+      lan: "LAN direct",
+      directTcp: "Direct connection",
+      directSocket: "Local connection",
+      directPipe: "Local connection",
+      remoteSsh: "SSH connection",
+      routed: "Via another host",
+    },
     view: {
       failed: "Sidebar view failed to load.",
       useDefault: "Use default view",
@@ -2779,6 +2790,17 @@ export const en = {
         description: "Show an outline for jumping between prompts",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Official relay · {{endpoint}}",
+          customRelay: "Custom relay · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configured: {{relay}}",
+          lan: "LAN direct",
+          directTcp: "Direct connection",
+          directSocket: "Local connection",
+          directPipe: "Local connection",
+          remoteSsh: "SSH connection",
+          routed: "Via another host",
+        },
         view: {
           title: "Sidebar view",
           label: "View",

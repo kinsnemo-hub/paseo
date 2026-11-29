@@ -103,6 +103,7 @@ export function DraggableList<T>({
   ListEmptyComponent,
   showsVerticalScrollIndicator = true,
   scrollEnabled = true,
+  removeClippedSubviews,
   useDragHandle: _useDragHandle = false,
   refreshing,
   onRefresh,
@@ -205,6 +206,7 @@ export function DraggableList<T>({
       ListEmptyComponent={ListEmptyComponent}
       showsVerticalScrollIndicator={showsVerticalScrollIndicator}
       scrollEnabled={scrollEnabled}
+      removeClippedSubviews={removeClippedSubviews}
       // A list that doesn't scroll shows every row, so it renders them all in its first commit.
       // FlatList's default first render is 10 rows; a nested list remounted by a drop would paint
       // 10 rows, then grow on a later commit.

@@ -1210,6 +1210,17 @@ export const ko: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "공식 릴레이 · {{endpoint}}",
+      customRelay: "사용자 지정 릴레이 · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · 구성됨: {{relay}}",
+      lan: "LAN 직접 연결",
+      directTcp: "직접 연결",
+      directSocket: "로컬 연결",
+      directPipe: "로컬 연결",
+      remoteSsh: "SSH 연결",
+      routed: "다른 호스트를 통해 연결",
+    },
     view: {
       failed: "사이드바 보기를 불러오지 못했습니다.",
       useDefault: "기본 보기 사용",
@@ -2662,6 +2673,17 @@ export const ko: TranslationResources = {
         description: "프롬프트 사이를 이동하기 위한 개요 표시",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "공식 릴레이 · {{endpoint}}",
+          customRelay: "사용자 지정 릴레이 · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · 구성됨: {{relay}}",
+          lan: "LAN 직접 연결",
+          directTcp: "직접 연결",
+          directSocket: "로컬 연결",
+          directPipe: "로컬 연결",
+          remoteSsh: "SSH 연결",
+          routed: "다른 호스트를 통해 연결",
+        },
         view: {
           title: "사이드바 보기",
           label: "보기",

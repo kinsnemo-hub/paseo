@@ -1239,6 +1239,17 @@ export const es: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Relé oficial · {{endpoint}}",
+      customRelay: "Relé personalizado · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+      lan: "Conexión LAN directa",
+      directTcp: "Conexión directa",
+      directSocket: "Conexión local",
+      directPipe: "Conexión local",
+      remoteSsh: "Conexión SSH",
+      routed: "A través de otro host",
+    },
     view: {
       failed: "No se pudo cargar la vista de la barra lateral.",
       useDefault: "Usar vista predeterminada",
@@ -2704,6 +2715,17 @@ export const es: TranslationResources = {
         description: "Muestra un esquema para saltar entre instrucciones",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Relé oficial · {{endpoint}}",
+          customRelay: "Relé personalizado · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+          lan: "Conexión LAN directa",
+          directTcp: "Conexión directa",
+          directSocket: "Conexión local",
+          directPipe: "Conexión local",
+          remoteSsh: "Conexión SSH",
+          routed: "A través de otro host",
+        },
         view: {
           title: "Vista de la barra lateral",
           label: "Vista",

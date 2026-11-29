@@ -134,14 +134,22 @@ npx skills add getpaseo/paseo
 
 ## 开发
 
-本 Fork 基于 [Paseo 上游项目](https://github.com/getpaseo/paseo)，按平台提供两个开发入口。依赖统一在仓库根目录通过 npm workspace 管理。
+本 Fork 基于 [Paseo 上游项目](https://github.com/getpaseo/paseo)，按平台和组件提供开发入口。在仓库根目录运行 `npm ci` 安装依赖。
 
 | 平台               | 开发目录                                                         |
 | ------------------ | ---------------------------------------------------------------- |
 | Android APK        | [`android/`](android/)，提供 Expo 源码入口和 APK 构建说明。      |
 | Windows 免安装 EXE | [`windows/`](windows/)，提供 Electron 源码入口和免安装构建说明。 |
+| macOS              | [`macos/`](macos/)                                               |
+| Linux              | [`linux/`](linux/)                                               |
+| iOS                | [`ios/`](ios/)                                                   |
+| Web                | [`web/`](web/)                                                   |
+| Daemon             | [`server/`](server/)                                             |
+| CLI                | [`cli/`](cli/)                                                   |
+| Relay              | [`relay/`](relay/)                                               |
+| Website            | [`website/`](website/)                                           |
 
-两端共用的界面源码位于 `packages/app/src`，Windows 构建会打包它的 Web 导出。后台 daemon 源码位于 `packages/server`。
+桌面平台共用 `packages/desktop` 的 Electron 源码。Android、iOS、Web 和桌面渲染界面共用 `packages/app/src`。
 
 Monorepo 包结构速览：
 

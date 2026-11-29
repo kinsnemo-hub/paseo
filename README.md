@@ -194,14 +194,22 @@ Then use them in any agent conversation:
 
 ## Development
 
-This fork of [Paseo](https://github.com/getpaseo/paseo) documents two platform development entry points. Both use the npm workspace at the repository root.
+This fork of [Paseo](https://github.com/getpaseo/paseo) organizes development entry points by platform and component. Install dependencies from the repository root with `npm ci`.
 
 | Platform             | Development directory                                                                |
 | -------------------- | ------------------------------------------------------------------------------------ |
 | Android APK          | [`android/`](android/) links to the Expo source and APK build instructions.          |
 | Windows portable EXE | [`windows/`](windows/) links to the Electron source and portable build instructions. |
+| macOS                | [`macos/`](macos/)                                                                   |
+| Linux                | [`linux/`](linux/)                                                                   |
+| iOS                  | [`ios/`](ios/)                                                                       |
+| Web                  | [`web/`](web/)                                                                       |
+| Daemon               | [`server/`](server/)                                                                 |
+| CLI                  | [`cli/`](cli/)                                                                       |
+| Relay                | [`relay/`](relay/)                                                                   |
+| Website              | [`website/`](website/)                                                               |
 
-Shared UI changes live in `packages/app/src`. The Windows build bundles its web export. The daemon lives in `packages/server`.
+The desktop platforms share Electron source in `packages/desktop`. Android, iOS, Web, and the desktop renderer share UI source in `packages/app/src`.
 
 Quick monorepo package map:
 

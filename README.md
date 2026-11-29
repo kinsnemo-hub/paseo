@@ -196,10 +196,10 @@ Then use them in any agent conversation:
 
 This fork of [Paseo](https://github.com/getpaseo/paseo) documents two platform development entry points. Both use the npm workspace at the repository root.
 
-| Platform             | Development directory                                                                                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Android APK          | [`packages/app`](packages/app/README.md#android-apk-development) contains the Expo app and Android build configuration.                       |
-| Windows portable EXE | [`packages/desktop`](packages/desktop/README.md#windows-development) contains the Electron main process, preload and packaging configuration. |
+| Platform             | Development directory                                                                |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| Android APK          | [`android/`](android/) links to the Expo source and APK build instructions.          |
+| Windows portable EXE | [`windows/`](windows/) links to the Electron source and portable build instructions. |
 
 Shared UI changes live in `packages/app/src`. The Windows build bundles its web export. The daemon lives in `packages/server`.
 

@@ -1,6 +1,16 @@
-# Welcome to your Expo app 👋
+# Paseo app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+This [Expo](https://expo.dev) workspace holds the Android client and the shared UI used by the Windows desktop app.
+
+## Android APK development
+
+The fork adds this Android development entry point to the upstream app README.
+
+- Shared UI and application code live in [`src/`](src/).
+- [`app.config.js`](app.config.js) controls the native app variants. [`eas.json`](eas.json) defines the cloud build profiles.
+- Expo generates the `android/` Gradle project during prebuild. Follow the [Android guide](../../docs/android.md) for the SDK, JDK, signing, and local APK build instructions.
+
+From the repository root, run `npm ci` and then `npm run dev:android --workspace=@getpaseo/app` to generate and run a debug build on a connected device or emulator. See the [APK release workflow](../../.github/workflows/android-apk-release.yml) for CI builds.
 
 ## Get started
 

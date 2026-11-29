@@ -134,6 +134,15 @@ npx skills add getpaseo/paseo
 
 ## 开发
 
+本 Fork 基于 [Paseo 上游项目](https://github.com/getpaseo/paseo)，按平台提供两个开发入口。依赖统一在仓库根目录通过 npm workspace 管理。
+
+| 平台               | 开发目录                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Android APK        | [`packages/app`](packages/app/README.md#android-apk-development)，包含 Expo 应用和 Android 构建配置。              |
+| Windows 免安装 EXE | [`packages/desktop`](packages/desktop/README.md#windows-development)，包含 Electron 主进程、预加载脚本和打包配置。 |
+
+两端共用的界面源码位于 `packages/app/src`，Windows 构建会打包它的 Web 导出。后台 daemon 源码位于 `packages/server`。
+
 Monorepo 包结构速览：
 
 - `packages/server`：Paseo daemon（agent 进程编排、WebSocket API、MCP server）

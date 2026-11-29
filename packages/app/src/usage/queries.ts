@@ -33,6 +33,8 @@ import {
   upsertReport,
 } from "./model";
 import type { UsageReportEntry, UsageView } from "./types";
+import { magpieHistoryQueryKey } from "./magpie-history-query";
+import { listPaseoUsageAgents, scopeUsageToPaseo } from "./paseo-usage-scope";
 
 // The daemon caches each report for five minutes, so re-reading it is cheap.
 // An explicit refresh passes `forceRefresh` to bypass that cache.
@@ -50,7 +52,7 @@ function hostUsageQueryKey(serverId: string) {
  * reports as another's.
  */
 function usageReportsQueryKey(serverId: string) {
-  return [...hostUsageQueryKey(serverId), "reports"] as const;
+  return [...hostUsageQueryKey(serverId), scopeUsageToPaseo ? "paseo-reports" : "reports"] as const;
 }
 
 function agentUsageQueryKey(serverId: string, agentId: string, usageScopeKey: string | undefined) {
@@ -106,11 +108,50 @@ async function listReports(
   const queryKey = usageReportsQueryKey(serverId);
   const attempted = queryClient.getQueryData<UsageReportEntry[]>(queryKey) ?? [];
   try {
+    if (scopeUsageToPaseo) {
+      const reports = await listPaseoSubscriptionReports(serverId, forceRefresh, (report) => {
+        queryClient.setQueryData<UsageReportEntry[]>(queryKey, (current) =>
+          upsertReport(current, report),
+        );
+      });
+      return settleReports(queryClient.getQueryData<UsageReportEntry[]>(queryKey), reports);
+    }
     return await streamReports({ queryClient, queryKey, serverId, forceRefresh });
   } catch (error) {
     recordUsageRefreshFailure(queryClient, queryKey, attempted);
     throw error;
   }
+}
+
+async function listPaseoSubscriptionReports(
+  serverId: string,
+  forceRefresh: boolean,
+  onReport?: (report: UsageReportEntry) => void,
+): Promise<UsageReportEntry[]> {
+  const client = requireClient(serverId);
+  const agents = (await listPaseoUsageAgents(client)).filter(
+    (agent) => agent.usageScopeKey && agent.lastUserMessageAt && !agent.archivedAt,
+  );
+  let reports: UsageReportEntry[] = [];
+  const accept = (report: UsageReportEntry) => {
+    reports = upsertReport(reports, report);
+    onReport?.(report);
+  };
+  // Bound concurrent discoveries when the host has many loaded sessions.
+  const concurrency = 6;
+  for (let offset = 0; offset < agents.length; offset += concurrency) {
+    await Promise.all(
+      agents.slice(offset, offset + concurrency).map(async ({ id }) => {
+        try {
+          await client.listUsageReports({ agentId: id, forceRefresh }, accept);
+        } catch (error) {
+          // An agent may have been deleted since the inventory was read.
+          if (!(error instanceof Error && error.message === `Unknown agent: ${id}`)) throw error;
+        }
+      }),
+    );
+  }
+  return reports;
 }
 
 function recordUsageRefreshFailure(
@@ -132,6 +173,10 @@ async function getReport(
   forceRefresh = false,
   agentId?: string,
 ): Promise<UsageReportEntry | null> {
+  if (agentId === undefined && scopeUsageToPaseo) {
+    const reports = await listPaseoSubscriptionReports(serverId, forceRefresh);
+    return reports.find((report) => report.id === reportId) ?? null;
+  }
   return (
     (
       await requireClient(serverId).listUsageReports(
@@ -146,11 +191,14 @@ function supportsUsage(session: SessionState | undefined): boolean {
 }
 
 async function refreshReports(queryClient: QueryClient, serverId: string): Promise<void> {
-  await queryClient.fetchQuery({
-    queryKey: usageReportsQueryKey(serverId),
-    queryFn: () => listReports(queryClient, serverId, true),
-    staleTime: 0,
-  });
+  await Promise.all([
+    queryClient.fetchQuery({
+      queryKey: usageReportsQueryKey(serverId),
+      queryFn: () => listReports(queryClient, serverId, true),
+      staleTime: 0,
+    }),
+    queryClient.invalidateQueries({ queryKey: magpieHistoryQueryKey(serverId) }),
+  ]);
 }
 
 function toQueryState(query: {

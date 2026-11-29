@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const fr: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "Recherche…",
     empty: "Aucun résultat",
@@ -275,6 +276,8 @@ export const fr: TranslationResources = {
       notFound: "Agent introuvable",
       failedToLoad: "Impossible de charger l’agent",
       reconnecting: "Reconnexion…",
+      connectionTimedOut: "Délai de connexion dépassé",
+      hostUnreachable: "Impossible de se connecter à l’hôte",
       updating: "Mise à jour des messages…",
       timelineSyncFailed: "Impossible d’actualiser l’historique de l’agent.",
       timelineSyncRetrying: "Nouvelle tentative…",
@@ -1230,6 +1233,17 @@ export const fr: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Relais officiel · {{endpoint}}",
+      customRelay: "Relais personnalisé · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configuré : {{relay}}",
+      lan: "Connexion LAN directe",
+      directTcp: "Connexion directe",
+      directSocket: "Connexion locale",
+      directPipe: "Connexion locale",
+      remoteSsh: "Connexion SSH",
+      routed: "Via un autre hôte",
+    },
     view: {
       failed: "Impossible de charger la vue de la barre latérale.",
       useDefault: "Utiliser la vue par défaut",
@@ -2289,7 +2303,22 @@ export const fr: TranslationResources = {
       saveAccessibility: "Enregistrer le commentaire de revue",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · Sessions Paseo",
+    updateForPaseo:
+      "Mettez à jour le module Magpie de l’hôte pour voir l’utilisation des sessions Paseo.",
+    periods: { today: "Aujourd’hui", week: "7 derniers jours", month: "Ce mois-ci" },
+    total: "Total de jetons",
+    inputOutput: "Entrée / Sortie",
+    cacheHit: "Taux de cache",
+    trend: "Utilisation des jetons",
+    breakdown: "Par outil et modèle",
+    sorted: "Par utilisation",
+    empty: "Aucun jeton utilisé sur cette période.",
+    noLog: "Aucun journal Magpie sur cet hôte.",
+  },
   providerUsage: {
+    sessionAccountTitle: "Quotas des comptes de session",
     checkUsage: "Vérifier l’utilisation",
     checkUsageHint: "S’applique à {{host}} sur tous les appareils",
     off: "L’utilisation est désactivée sur {{host}}.",
@@ -2692,6 +2721,17 @@ export const fr: TranslationResources = {
         description: "Afficher un plan pour naviguer entre les prompts",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Relais officiel · {{endpoint}}",
+          customRelay: "Relais personnalisé · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configuré : {{relay}}",
+          lan: "Connexion LAN directe",
+          directTcp: "Connexion directe",
+          directSocket: "Connexion locale",
+          directPipe: "Connexion locale",
+          remoteSsh: "Connexion SSH",
+          routed: "Via un autre hôte",
+        },
         view: {
           title: "Vue de la barre latérale",
           label: "Vue",

@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ptBR: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "Pesquisando…",
     empty: "Nenhum resultado",
@@ -273,6 +274,8 @@ export const ptBR: TranslationResources = {
       notFound: "Agente não encontrado",
       failedToLoad: "Falha ao carregar agente",
       reconnecting: "Reconectando",
+      connectionTimedOut: "Tempo limite de conexão atingido",
+      hostUnreachable: "Não foi possível conectar ao host",
       updating: "Atualizando mensagens",
       timelineSyncFailed: "Não foi possível atualizar o histórico do agente.",
       timelineSyncRetrying: "Tentando novamente…",
@@ -1227,6 +1230,17 @@ export const ptBR: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Relay oficial · {{endpoint}}",
+      customRelay: "Relay personalizado · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+      lan: "Conexão LAN direta",
+      directTcp: "Conexão direta",
+      directSocket: "Conexão local",
+      directPipe: "Conexão local",
+      remoteSsh: "Conexão SSH",
+      routed: "Via outro host",
+    },
     view: {
       failed: "Não foi possível carregar a visualização da barra lateral.",
       useDefault: "Usar visualização padrão",
@@ -2273,7 +2287,21 @@ export const ptBR: TranslationResources = {
       saveAccessibility: "Salvar comentário de revisão",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · Sessões do Paseo",
+    updateForPaseo: "Atualize o plugin Magpie do host para ver o uso das sessões do Paseo.",
+    periods: { today: "Hoje", week: "Últimos 7 dias", month: "Este mês" },
+    total: "Total de tokens",
+    inputOutput: "Entrada / Saída",
+    cacheHit: "Taxa de acertos no cache",
+    trend: "Uso de tokens",
+    breakdown: "Por harness e modelo",
+    sorted: "Por uso de tokens",
+    empty: "Nenhum token utilizado neste período.",
+    noLog: "Este host não tem um registro do Magpie.",
+  },
   providerUsage: {
+    sessionAccountTitle: "Cotas das contas de sessão",
     checkUsage: "Consultar uso",
     checkUsageHint: "Aplica-se a {{host}} em todos os dispositivos",
     off: "O uso está desativado em {{host}}.",
@@ -2673,6 +2701,17 @@ export const ptBR: TranslationResources = {
         description: "Mostrar uma estrutura para navegar entre prompts",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Relay oficial · {{endpoint}}",
+          customRelay: "Relay personalizado · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Configurado: {{relay}}",
+          lan: "Conexão LAN direta",
+          directTcp: "Conexão direta",
+          directSocket: "Conexão local",
+          directPipe: "Conexão local",
+          remoteSsh: "Conexão SSH",
+          routed: "Via outro host",
+        },
         view: {
           title: "Visualização da barra lateral",
           label: "Visualização",

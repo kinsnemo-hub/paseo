@@ -16,7 +16,7 @@ import { ALL_HOSTS_OPTION_ID } from "@/components/hosts/host-picker";
 import { type AgentHistoryHostError, useAgentHistory } from "@/hooks/use-agent-history";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useImportSession } from "@/hooks/use-import-session";
-import { useHosts } from "@/runtime/host-runtime";
+import { useHostRuntimeConnectionFailure, useHosts } from "@/runtime/host-runtime";
 import { buildOpenProjectRoute } from "@/utils/host-routes";
 
 /** Long enough that a typed word is one request, short enough to feel live. */
@@ -29,23 +29,27 @@ const sessionsHostOptionTestID = (serverId: string) => `sessions-host-filter-ite
  * under-reports, and under a query "No sessions match" becomes a claim the app
  * has no basis for.
  */
-function SessionHostErrorsBanner({
-  errors,
-  t,
-}: {
-  errors: AgentHistoryHostError[];
-  t: TFunction;
-}): ReactElement {
+function SessionHostErrorsBanner({ errors }: { errors: AgentHistoryHostError[] }): ReactElement {
   return (
     <View style={styles.errorsBannerWrap}>
       <View style={styles.errorsBanner} testID="sessions-host-errors">
         {errors.map((error) => (
-          <Text key={error.serverId} style={styles.errorsBannerText}>
-            {t("sessions.hostLoadFailed", { host: error.serverName })}
-          </Text>
+          <SessionHostErrorMessage key={error.serverId} error={error} />
         ))}
       </View>
     </View>
+  );
+}
+
+function SessionHostErrorMessage({ error }: { error: AgentHistoryHostError }) {
+  const { t } = useTranslation();
+  const failure = useHostRuntimeConnectionFailure(error.serverId);
+  return (
+    <Text style={styles.errorsBannerText}>
+      {failure === "hostUnreachable"
+        ? t("workspace.route.cannotReachHost", { hostName: error.serverName })
+        : t("sessions.hostLoadFailed", { host: error.serverName })}
+    </Text>
   );
 }
 
@@ -93,6 +97,7 @@ function SessionsScreenContent() {
   } = useAgentHistory({
     serverId: historyServerId,
     search,
+    keepOfflineHistory: true,
   });
   const isSearching = isSearchSupported && search.length > 0;
 
@@ -176,7 +181,7 @@ function SessionsScreenContent() {
           ) : null}
         </View>
       ) : null}
-      {hostErrors.length > 0 ? <SessionHostErrorsBanner errors={hostErrors} t={t} /> : null}
+      {hostErrors.length > 0 ? <SessionHostErrorsBanner errors={hostErrors} /> : null}
       {isInitialLoad ? (
         <View style={styles.loadingContainer}>
           <LoadingSpinner size="large" color={theme.colors.foregroundMuted} />

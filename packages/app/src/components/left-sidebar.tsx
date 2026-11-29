@@ -57,7 +57,6 @@ import { SidebarSeparator } from "@/components/sidebar/sidebar-separator";
 import { SidebarToastRegion } from "@/components/sidebar/sidebar-toast-region";
 import { SidebarNavRows, useVisibleSidebarNavItems } from "@/components/sidebar/sidebar-nav-rows";
 import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-icon-highlight";
-import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
 import {
   resolveSidebarFooterLayout,
@@ -89,6 +88,7 @@ import { useSidebarModel } from "@/components/sidebar/sidebar-model";
 import type { PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
 import { RetainedPanelActivity } from "@/components/retained-panel";
 import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
+import type { SidebarHostGroup } from "@/components/sidebar/sidebar-projection";
 import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
 import { type SidebarGroupMode, useSidebarViewStore } from "@/stores/sidebar-view-store";
 import { useHosts } from "@/runtime/host-runtime";
@@ -117,6 +117,7 @@ const DEV_BUILD_LABEL = process.env.EXPO_PUBLIC_PASEO_DEV_BUILD_LABEL?.trim() ||
 
 interface SidebarSharedProps {
   theme: SidebarTheme;
+  hostGroups: SidebarHostGroup[];
   workspaceGroups: SidebarWorkspaceGroup[];
   projectIconTargets: SidebarProjectIconTarget[];
   pinnedGroups: PinnedSidebarGroups;
@@ -184,6 +185,7 @@ export const LeftSidebar = memo(function LeftSidebar({
     isInitialLoad,
     isRevalidating,
     refreshAll,
+    hostGroups,
     workspaceGroups,
     projectIconTargets,
     pinnedGroups,
@@ -246,6 +248,7 @@ export const LeftSidebar = memo(function LeftSidebar({
 
   const sharedProps = {
     theme,
+    hostGroups,
     workspaceGroups,
     projectIconTargets,
     pinnedGroups,
@@ -463,8 +466,7 @@ function SidebarFooter({
   );
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
-  // One line of icons: Add project, Usage, Hosts, then Help and Settings at the end. Actions that
-  // don't fit move behind a caret before Settings.
+  // Actions that don't fit move behind a caret before Settings.
   return (
     <UsageSidebarRoot>
       <View style={styles.footerContainer} testID="sidebar-footer">
@@ -492,7 +494,6 @@ function SidebarFooter({
             />
           ) : null}
           <View style={styles.footerSpacer} />
-          {isInline("help") ? <SidebarHelpMenu /> : null}
           {overflow.length > 0 ? (
             <SidebarFooterOverflowMenu
               actions={overflow}
@@ -567,6 +568,7 @@ function SidebarFooterRows({ onBeforeNavigate }: { onBeforeNavigate?: () => void
 function MobileSidebar({
   active,
   theme,
+  hostGroups,
   workspaceGroups,
   projectIconTargets,
   pinnedGroups,
@@ -650,6 +652,7 @@ function MobileSidebar({
                 onToggleProjectCollapsed={toggleProjectCollapsed}
                 shortcutIndexByWorkspaceKey={shortcutIndexByWorkspaceKey}
                 groupMode={groupMode}
+                hostGroups={hostGroups}
                 workspaceGroups={workspaceGroups}
                 projectIconTargets={projectIconTargets}
                 pinnedGroups={pinnedGroups}
@@ -726,6 +729,7 @@ function SidebarNavScroll({ closeGestureRef, windowContent, children }: SidebarN
 
 function DesktopSidebar({
   theme,
+  hostGroups,
   workspaceGroups,
   projectIconTargets,
   pinnedGroups,
@@ -905,6 +909,7 @@ function DesktopSidebar({
                   onToggleProjectCollapsed={toggleProjectCollapsed}
                   shortcutIndexByWorkspaceKey={shortcutIndexByWorkspaceKey}
                   groupMode={groupMode}
+                  hostGroups={hostGroups}
                   workspaceGroups={workspaceGroups}
                   projectIconTargets={projectIconTargets}
                   pinnedGroups={pinnedGroups}

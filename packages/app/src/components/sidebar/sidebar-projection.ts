@@ -8,8 +8,10 @@ import {
 import type {
   SidebarProjectEntry,
   SidebarWorkspaceEntry,
+  SidebarWorkspacePlacement,
 } from "@/hooks/use-sidebar-workspaces-list";
 import type { SidebarGroupMode } from "@/stores/sidebar-view-store";
+import type { HostProfile } from "@/types/host-connection";
 import {
   resolveSidebarProjectIconTargets,
   type SidebarProjectIconTarget,
@@ -21,8 +23,21 @@ import {
 } from "@/utils/sidebar-shortcuts";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 
+export interface SidebarHostGroup {
+  key: string;
+  host: SidebarHostProfile;
+  projects: SidebarProjectEntry[];
+  collapsed: boolean;
+}
+
+type SidebarHostProfile = Pick<
+  HostProfile,
+  "serverId" | "label" | "connections" | "preferredConnectionId"
+>;
+
 export interface SidebarProjection {
   pinnedGroups: PinnedSidebarGroups;
+  hostGroups: SidebarHostGroup[];
   workspaceGroups: SidebarWorkspaceGroup[];
   /**
    * The project icons this projection needs fetched, keyed by `projectViewKey` — one per project,
@@ -38,6 +53,7 @@ export interface SidebarProjection {
 
 export interface SidebarProjectionInput {
   projects: SidebarProjectEntry[];
+  hosts: readonly SidebarHostProfile[];
   pinnedKeys: PinnedSidebarKeys;
   pinnedWorkspaceOrder: string[];
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
@@ -63,18 +79,29 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
   // two cannot disagree and a new grouping mode is a compile error here rather than a silent
   // fall-through to the project rows.
   const workspaceGroups = buildWorkspaceGroups(input, unpinnedWorkspaces);
+  const hostGroups =
+    input.groupMode === "project"
+      ? buildHostGroups(
+          pinnedGroups.unpinnedProjects,
+          input.hosts,
+          input.collapsedWorkspaceGroupKeys,
+        )
+      : [];
 
   const sections: SidebarShortcutSection[] = [];
   if (!input.pinnedCollapsed) {
     sections.push({ workspaces: pinnedGroups.pinnedChats });
   }
   if (input.groupMode === "project") {
-    sections.push(
-      ...pinnedGroups.unpinnedProjects.map((project) => ({
-        workspaces: project.workspaces,
-        collapsed: input.collapsedProjectKeys.has(project.viewKey),
-      })),
-    );
+    for (const group of hostGroups) {
+      if (group.collapsed) continue;
+      for (const project of group.projects) {
+        sections.push({
+          workspaces: project.workspaces,
+          collapsed: input.collapsedProjectKeys.has(project.viewKey),
+        });
+      }
+    }
   } else {
     sections.push(
       ...workspaceGroups.map((group) => ({
@@ -86,13 +113,52 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
 
   return {
     pinnedGroups,
+    hostGroups,
     workspaceGroups,
     projectIconTargets: resolveSidebarProjectIconTargets(input.projects),
     shortcutModel: buildSidebarShortcutSections({ sections }),
   };
 }
 
-/** Project mode keeps its project headers and groups nothing; status mode groups the rows. */
+function buildHostGroups(
+  projects: SidebarProjectEntry[],
+  hosts: SidebarProjectionInput["hosts"],
+  collapsedKeys: ReadonlySet<string>,
+): SidebarHostGroup[] {
+  const projectsByHost = new Map<string, SidebarProjectEntry[]>();
+  for (const project of projects) {
+    const workspacesByHost = new Map<string, SidebarWorkspacePlacement[]>();
+    for (const workspace of project.workspaces) {
+      const workspaces = workspacesByHost.get(workspace.serverId) ?? [];
+      workspaces.push(workspace);
+      workspacesByHost.set(workspace.serverId, workspaces);
+    }
+    for (const placement of project.hosts) {
+      const hostProjects = projectsByHost.get(placement.serverId) ?? [];
+      hostProjects.push(
+        project.hosts.length === 1
+          ? project
+          : {
+              ...project,
+              hosts: [placement],
+              projectName: placement.projectName ?? project.projectName,
+              iconWorkingDir: placement.iconWorkingDir,
+              workspaces: workspacesByHost.get(placement.serverId) ?? [],
+            },
+      );
+      projectsByHost.set(placement.serverId, hostProjects);
+    }
+  }
+
+  return hosts.flatMap((host) => {
+    const hostProjects = projectsByHost.get(host.serverId);
+    if (!hostProjects) return [];
+    const key = `host:${host.serverId}`;
+    return [{ key, host, projects: hostProjects, collapsed: collapsedKeys.has(key) }];
+  });
+}
+
+/** Status mode groups individual rows. Project mode uses host groups. */
 function buildWorkspaceGroups(
   input: SidebarProjectionInput,
   unpinnedWorkspaces: SidebarWorkspaceEntry[],

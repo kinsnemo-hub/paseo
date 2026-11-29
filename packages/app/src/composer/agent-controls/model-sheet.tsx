@@ -17,12 +17,18 @@ import { ComboboxTrigger } from "@/components/ui/combobox-trigger";
 import { TailEllipsisText } from "@/components/ui/tail-ellipsis-text";
 import { useProviderIcon } from "@/components/provider-icons";
 import { ModelBrowser, useModelBrowser } from "@/components/model-browser";
-import { resolveModelBrowserScrolling } from "@/components/model-browser-view";
+import {
+  partitionProviderModelRows,
+  resolveModelBrowserScrolling,
+} from "@/components/model-browser-view";
 import { AgentControlTrigger } from "@/composer/agent-controls/control";
 import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
 import { resolveModelTriggerLabels } from "@/composer/agent-controls/layout";
 import { resolveModelSheetOpening } from "@/composer/agent-controls/model-sheet-flow";
-import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+import {
+  getProviderModelRows,
+  type ProviderSelectorProvider,
+} from "@/provider-selection/provider-selection";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative, isWeb } from "@/constants/platform";
 import { readMeasuredWidth } from "@/hooks/use-container-width";
@@ -196,10 +202,7 @@ export function CompactModelSheet({
   const rootHeader = useMemo(
     () => ({
       ...rootBrowser.header,
-      title:
-        rootBrowser.view.kind === "provider" && rootBrowser.view.modelProvider
-          ? rootBrowser.header.title
-          : t("modelSelector.selectModel"),
+      title: t("modelSelector.selectModel"),
       search:
         rootBrowser.header.search && !canSwitchProvider
           ? {
@@ -208,19 +211,24 @@ export function CompactModelSheet({
             }
           : rootBrowser.header.search,
     }),
-    [canSwitchProvider, rootBrowser.header, rootBrowser.view, t],
+    [canSwitchProvider, rootBrowser.header, t],
   );
 
   const open = useCallback(() => {
     Keyboard.dismiss();
-    if (usesBottomSheet || availableProviders.length !== 1) {
-      rootBrowser.showAll();
+    const provider = availableProviders.length === 1 ? availableProviders[0] : undefined;
+    if (
+      !usesBottomSheet &&
+      provider &&
+      partitionProviderModelRows(getProviderModelRows(provider)).groups.size > 0
+    ) {
+      rootBrowser.drillDown(provider.id, provider.label);
     } else {
-      rootBrowser.prepareToOpen();
+      rootBrowser.showAll();
     }
     setIsOpen(true);
     onOpen?.();
-  }, [availableProviders.length, onOpen, rootBrowser, usesBottomSheet]);
+  }, [availableProviders, onOpen, rootBrowser, usesBottomSheet]);
 
   const close = useCallback(() => {
     setIsModelBrowserOpen(false);

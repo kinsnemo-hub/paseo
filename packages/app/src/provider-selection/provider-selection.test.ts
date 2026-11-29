@@ -16,6 +16,26 @@ import {
 } from "./provider-selection";
 
 describe("combined model selector data", () => {
+  it("uses the advertised provider ID before the model group or ID prefix", () => {
+    const provider = buildSelectorProvider(
+      snapshotEntry({
+        provider: "codex",
+        status: "ready",
+        models: [
+          {
+            ...codexModel,
+            id: "example/model-a",
+            metadata: { providerId: " Example Provider ", group: "Fallback" },
+          },
+        ],
+      }),
+    );
+    expect(provider.modelSelection).toMatchObject({
+      kind: "models",
+      rows: [{ modelGroup: "Example Provider" }],
+    });
+  });
+
   it("shows a disconnected error for unfinished catalogs while keeping known models", () => {
     const providers = buildSelectableProviderSelectorProviders(
       [

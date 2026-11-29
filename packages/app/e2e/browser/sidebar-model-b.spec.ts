@@ -116,6 +116,46 @@ test.describe("Model B sidebar shape", () => {
     }
   });
 
+  test("a running workspace lights up its project even when the project is collapsed", async ({
+    page,
+  }) => {
+    const workingProject = await seedWorkspace({ repoPrefix: "model-b-project-glow-" });
+    const idleProject = await seedWorkspace({ repoPrefix: "model-b-project-idle-" });
+
+    try {
+      await gotoAppShell(page);
+      await waitForSidebarHydration(page);
+      const parent = projectRow(page, workingProject.projectKey);
+      const child = workspaceRow(page, workingProject.workspaceId);
+      const glowId = "sidebar-working-row-glow";
+      await expect(child).toBeVisible();
+      await expect(parent.getByTestId(glowId)).toHaveCount(0);
+
+      const agent = await workingProject.client.createAgent({
+        provider: "mock",
+        cwd: workingProject.repoPath,
+        workspaceId: workingProject.workspaceId,
+        title: "Working agent",
+        modeId: "load-test",
+        model: "one-minute-stream",
+        initialPrompt: "stay busy",
+      });
+      await expect(child.getByTestId(glowId)).toBeVisible();
+      await expect(parent.getByTestId(glowId)).toBeVisible();
+      await expect(projectRow(page, idleProject.projectKey).getByTestId(glowId)).toHaveCount(0);
+
+      await parent.click();
+      await expect(child).toBeHidden();
+      await expect(parent.getByTestId(glowId)).toBeVisible();
+
+      await workingProject.client.cancelAgent(agent.id);
+      await expect(parent.getByTestId(glowId)).toHaveCount(0);
+    } finally {
+      await workingProject.cleanup();
+      await idleProject.cleanup();
+    }
+  });
+
   test("status grouping shows only workspace rows and moves a single row when its status changes", async ({
     page,
   }) => {

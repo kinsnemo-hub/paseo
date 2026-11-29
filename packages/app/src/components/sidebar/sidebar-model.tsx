@@ -16,7 +16,8 @@ import {
 } from "@/stores/sidebar-view-store";
 import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
 import type { SidebarShortcutModel } from "@/utils/sidebar-shortcuts";
-import { buildSidebarProjection } from "./sidebar-projection";
+import { buildSidebarProjection, type SidebarHostGroup } from "./sidebar-projection";
+import { useHosts } from "@/runtime/host-runtime";
 import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
 import { filterWorkspacesByLabels, type SidebarWorkspaceGroup } from "./sidebar-labels";
 import { filterWorkspacesByProjects, resolveActiveProjectFilters } from "./sidebar-project-filter";
@@ -38,6 +39,7 @@ interface SidebarModel extends SidebarWorkspacesListResult {
   resolvedProjectFilters: readonly string[];
   hasProjectsBeforeFilter: boolean;
   groupMode: SidebarGroupMode;
+  hostGroups: SidebarHostGroup[];
   workspaceGroups: SidebarWorkspaceGroup[];
   projectIconTargets: SidebarProjectIconTarget[];
   pinnedGroups: PinnedSidebarGroups;
@@ -60,6 +62,7 @@ export function SidebarModelProvider({
   const { t } = useTranslation();
   const modelActive = active !== false || keyboardNavigationActive;
   const list = useSidebarWorkspacesList({ enabled: modelActive });
+  const hosts = useHosts();
   const showBackground = useSidebarViewStore((state) => state.showBackground);
   const groupMode = useSidebarViewStore((state) => state.groupMode);
   const labelFilter = useSidebarViewStore((state) => state.labelFilter);
@@ -155,6 +158,7 @@ export function SidebarModelProvider({
   const projectionInput = useMemo(
     () => ({
       projects: filteredProjects,
+      hosts,
       pinnedKeys,
       pinnedWorkspaceOrder,
       workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
@@ -169,6 +173,7 @@ export function SidebarModelProvider({
       collapsedProjectKeys,
       collapsedWorkspaceGroupKeys,
       groupMode,
+      hosts,
       list.projectNamesByViewKey,
       filteredProjects,
       pinnedCollapsed,
@@ -188,6 +193,7 @@ export function SidebarModelProvider({
       hasProjectsBeforeFilter: list.projects.length > 0,
       workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
       groupMode,
+      hostGroups: projection.hostGroups,
       workspaceGroups: projection.workspaceGroups,
       projectIconTargets: projection.projectIconTargets,
       pinnedGroups: projection.pinnedGroups,

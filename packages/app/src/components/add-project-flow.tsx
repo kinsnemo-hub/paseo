@@ -39,7 +39,9 @@ import {
   currentAddProjectPage,
   moveAddProjectSelection,
   openAddProjectFlow,
+  openAddProjectMethods,
   openDirectorySearchPage,
+  openHostDirectoryPage,
   openGithubLocationPage,
   openGithubSearchPage,
   openNewDirectoryNamePage,
@@ -177,6 +179,7 @@ function progressText(page: AddProjectPage): string {
 
 function emptyText(page: AddProjectPage, host: AddProjectHost | null): string {
   if (page.kind === "host") return "No connected hosts";
+  if (page.kind === "host-directory") return page.path ? "No subfolders" : "No drives available";
   if (page.kind === "github-search") return "Enter a GitHub URL or owner/repo";
   if (page.kind === "method") return addProjectMethodEmptyText(host);
   return "No matching options";
@@ -210,6 +213,8 @@ function pageTitle(page: AddProjectPage): string {
       return "Add project";
     case "directory-search":
       return "Search for directory";
+    case "host-directory":
+      return page.path ?? "Choose a drive or directory";
     case "github-search":
       return "Clone from GitHub";
     case "github-location":
@@ -229,6 +234,8 @@ function pagePlaceholder(page: AddProjectInputPage): string {
       return "Search hosts...";
     case "directory-search":
       return "Search directories or enter a path...";
+    case "host-directory":
+      return "Filter folders or enter a path...";
     case "github-search":
       return "Search or enter a GitHub repository...";
     case "github-location":
@@ -320,6 +327,78 @@ function setPageStatus(
   );
 }
 
+function buildHostDirectoryRows({
+  page,
+  paths,
+  canCreateDirectory,
+  setState,
+  openAddedProject,
+}: {
+  page: Extract<AddProjectPage, { kind: "host-directory" }>;
+  paths: string[];
+  canCreateDirectory: boolean;
+  setState: (update: (current: AddProjectFlowState) => AddProjectFlowState) => void;
+  openAddedProject: (path: string, sourceKind: "host-directory") => Promise<void>;
+}): FlowRowOption[] {
+  const filter = page.query.trim().toLowerCase();
+  const result: FlowRowOption[] = [];
+  const folder = page.path;
+  if (folder) {
+    result.push({
+      id: "use-directory",
+      title: "Use this folder as project",
+      subtitle: folder,
+      icon: FolderOpen,
+      testID: "add-project-flow-use-folder",
+      select: () => void openAddedProject(folder, "host-directory"),
+    });
+    if (canCreateDirectory)
+      result.push({
+        id: "create-folder",
+        title: "New folder",
+        subtitle: folder,
+        icon: FolderPlus,
+        testID: "add-project-flow-create-folder",
+        select: () =>
+          setState((current) => openNewDirectoryNamePage(current, page.hostId, folder, true)),
+      });
+  } else {
+    result.push({
+      id: "more-methods",
+      title: "More options",
+      subtitle: "Search a path or clone from GitHub",
+      icon: Plus,
+      testID: "add-project-flow-more-methods",
+      select: () => setState((current) => openAddProjectMethods(current, page.hostId)),
+    });
+  }
+  for (const path of paths) {
+    const title = folder ? pathBaseName(path) : path;
+    if (!title.toLowerCase().includes(filter)) continue;
+    result.push({
+      id: path,
+      title,
+      subtitle: null,
+      icon: folder ? Folder : HardDrive,
+      testID: pathTestId(path),
+      select: () => setState((current) => openHostDirectoryPage(current, page.hostId, path)),
+    });
+  }
+  if (/^(?:[a-z]:[\\/]|\/|\\\\|~)/i.test(page.query.trim())) {
+    const path = page.query.trim();
+    if (path !== folder && !result.some((row) => row.id === path))
+      result.unshift({
+        id: path,
+        title: "Open folder",
+        subtitle: path,
+        icon: Folder,
+        testID: pathTestId(path),
+        select: () => setState((current) => openHostDirectoryPage(current, page.hostId, path)),
+      });
+  }
+  return result;
+}
+
 // The product flow is intentionally one cohesive page-stack state machine.
 // eslint-disable-next-line complexity
 export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
@@ -336,6 +415,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   const githubSearchByHost = useHostFeatureMap(hostIds, "workspaceGithubRepositorySearch");
   // COMPAT(projectCreateDirectory): added in v0.1.108, remove gate after 2027-01-15.
   const createDirectoryByHost = useHostFeatureMap(hostIds, "projectCreateDirectory");
+  const browseDirectoriesByHost = useHostFeatureMap(hostIds, "projectBrowseDirectories");
   const localServerId = useLocalDaemonServerId();
   const availableHosts = useMemo<AddProjectHost[]>(
     () =>
@@ -350,6 +430,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
             label: host.label,
             canAddProject,
             canBrowse: canAddProject && getIsElectronRuntime() && localServerId === host.serverId,
+            canBrowseHostDirectories: browseDirectoriesByHost.get(host.serverId) === true,
             canCloneGithubRepositories: githubCloneByHost.get(host.serverId) === true,
             canSearchGithubRepositories: githubSearchByHost.get(host.serverId) === true,
             canCreateDirectory: createDirectoryByHost.get(host.serverId) === true,
@@ -358,6 +439,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
       }),
     [
       connectionStatuses,
+      browseDirectoriesByHost,
       createDirectoryByHost,
       githubCloneByHost,
       githubSearchByHost,
@@ -443,6 +525,25 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
     retry: false,
     staleTimeMs: 15_000,
   });
+  const browsingDirectories = page.kind === "host-directory";
+  const browsePath = browsingDirectories ? page.path : undefined;
+  const browseQuery = useFetchQuery({
+    queryKey: ["add-project-flow-browse", hostId, browsePath],
+    queryFn: async () => {
+      if (!client) return [];
+      const payload = await client.getDirectorySuggestions({
+        query: "",
+        cwd: browsePath,
+        browse: true,
+      });
+      if (payload.error) throw new Error(payload.error);
+      return payload.directories;
+    },
+    enabled: Boolean(client && browsingDirectories),
+    dataShape: "value",
+    retry: false,
+    staleTimeMs: 5_000,
+  });
   const githubQuery = useFetchQuery({
     queryKey: ["add-project-flow-github", hostId, debouncedQuery],
     queryFn: async () => {
@@ -479,7 +580,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   );
 
   const openAddedProject = useCallback(
-    async (path: string, sourceKind: "directory-search" | "method") => {
+    async (path: string, sourceKind: "directory-search" | "host-directory" | "method") => {
       if (!hostId || submissionInFlightRef.current) return;
       submissionInFlightRef.current = true;
       setState((current) =>
@@ -645,6 +746,15 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         };
       });
     }
+    if (page.kind === "host-directory") {
+      return buildHostDirectoryRows({
+        page,
+        paths: browseQuery.data ?? [],
+        canCreateDirectory: host?.canCreateDirectory === true,
+        setState,
+        openAddedProject,
+      });
+    }
     if (page.kind === "github-search") {
       const search = githubQuery.data?.query === page.query ? githubQuery.data.payload : null;
       const repositories = search?.repositories ?? [];
@@ -709,6 +819,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
     }
     return [];
   }, [
+    browseQuery.data,
     cloneRepository,
     directoryPaths,
     githubQuery.data,
@@ -749,7 +860,22 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
       const payload = await client.createProjectDirectory({
         parentPath: page.parentPath,
         name,
+        folderOnly: page.folderOnly,
       });
+      if (page.folderOnly && !payload.error && payload.directoryPath) {
+        const path = payload.directoryPath;
+        setState((current) => {
+          const currentPage = currentAddProjectPage(current);
+          if (
+            currentPage.kind !== "new-directory-name" ||
+            currentPage.hostId !== page.hostId ||
+            currentPage.parentPath !== page.parentPath
+          )
+            return current;
+          return openHostDirectoryPage(backAddProjectPage(current) ?? current, page.hostId, path);
+        });
+        return;
+      }
       if (payload.error || !payload.project) {
         setState((current) =>
           setPageStatus(current, "new-directory-name", {
@@ -838,17 +964,21 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
       ? githubQuery.data.payload
       : null;
   const loading =
+    (browsingDirectories && browseQuery.isFetching) ||
     (searchesDirectories && (query !== debouncedQuery || directoryQuery.isFetching)) ||
     (page.kind === "github-search" &&
       host?.canSearchGithubRepositories === true &&
       (query !== debouncedQuery || githubQuery.isFetching));
-  const queryError = queryErrorText({
-    searchesDirectories,
-    directoryFailed: directoryQuery.isError,
-    githubFailed: page.kind === "github-search" && githubQuery.isError,
-    githubAvailable: currentGithubSearch?.available ?? null,
-    githubError: currentGithubSearch?.error ?? null,
-  });
+  const queryError =
+    browsingDirectories && browseQuery.isError
+      ? "Unable to open this directory"
+      : queryErrorText({
+          searchesDirectories,
+          directoryFailed: directoryQuery.isError,
+          githubFailed: page.kind === "github-search" && githubQuery.isError,
+          githubAvailable: currentGithubSearch?.available ?? null,
+          githubError: currentGithubSearch?.error ?? null,
+        });
   const preview =
     page.kind === "new-directory-name" && page.name.trim()
       ? joinDirectoryPath(page.parentPath, page.name.trim())
@@ -931,8 +1061,8 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
                 </Text>
               ) : null}
               {!isSubmitting &&
-              (!loading || page.kind === "github-search") &&
-              (!queryError || page.kind === "github-search")
+              (!loading || page.kind === "github-search" || browsingDirectories) &&
+              (!queryError || page.kind === "github-search" || browsingDirectories)
                 ? rows.map((option, index) => (
                     <FlowRow
                       key={option.id}

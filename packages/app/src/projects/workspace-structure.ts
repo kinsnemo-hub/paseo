@@ -4,6 +4,7 @@ import { projectDisplayNameFromProjectId } from "@/utils/project-display-name";
 export interface WorkspaceStructureHostPlacement {
   serverId: string;
   projectId: string;
+  projectName?: string;
   iconWorkingDir: string;
   worktreeSupport: "supported" | "unsupported" | "unknown";
   customIconRevision?: string | null;
@@ -164,9 +165,14 @@ function addProjectToView(input: {
   const viewKey = canUseSharedKey
     ? createProjectViewKey({ kind: "equivalence", projectKey: sharedKey })
     : allocatePlacementViewKey(input.allocatedViewKeys, serverId, project.projectId);
+  const projectName =
+    project.projectCustomName ??
+    project.projectDisplayName ??
+    projectDisplayNameFromProjectId(project.projectId);
   const placement: WorkspaceStructureHostPlacement = {
     serverId,
     projectId: project.projectId,
+    projectName,
     iconWorkingDir: project.projectRootPath,
     worktreeSupport: project.projectKind === "git" ? "supported" : "unsupported",
     customIconRevision: project.projectCustomIconRevision,
@@ -177,10 +183,7 @@ function addProjectToView(input: {
     byProject.set(viewKey, {
       viewKey,
       projectKey: sharedKey,
-      projectName:
-        project.projectCustomName ??
-        project.projectDisplayName ??
-        projectDisplayNameFromProjectId(project.projectId),
+      projectName,
       hasCustomName: Boolean(project.projectCustomName),
       projectKind: project.projectKind,
       iconWorkingDir: project.projectRootPath,
@@ -189,7 +192,7 @@ function addProjectToView(input: {
     });
   } else {
     if (project.projectCustomName && !draft.hasCustomName) {
-      draft.projectName = project.projectCustomName;
+      draft.projectName = projectName;
       draft.hasCustomName = true;
     }
     draft.hosts.set(serverId, placement);

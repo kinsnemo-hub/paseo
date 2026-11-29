@@ -1,22 +1,10 @@
 /** The sidebar footer's icon line, in row order. */
-export const SIDEBAR_FOOTER_ACTIONS = [
-  "add-project",
-  "usage",
-  "hosts",
-  "help",
-  "settings",
-] as const;
+export const SIDEBAR_FOOTER_ACTIONS = ["add-project", "usage", "hosts", "settings"] as const;
 
 export type SidebarFooterAction = (typeof SIDEBAR_FOOTER_ACTIONS)[number];
 
 /** The order actions keep their place in a row too narrow for all of them. */
-const KEEP_ORDER: readonly SidebarFooterAction[] = [
-  "settings",
-  "add-project",
-  "hosts",
-  "usage",
-  "help",
-];
+const KEEP_ORDER: readonly SidebarFooterAction[] = ["settings", "add-project", "hosts", "usage"];
 
 /** Measured widths land a hair under the exact sum of their parts. */
 const MEASUREMENT_TOLERANCE = 0.5;
@@ -31,7 +19,7 @@ export interface SidebarFooterLayout {
 /**
  * Splits the footer's actions between the row and the overflow menu. Buttons keep their full size;
  * when they don't all fit, the caret takes one slot and the actions that lose their place move
- * behind it, Help first and Settings last. Nothing is placed until the row has a measured width.
+ * behind it, Usage first and Settings last. Nothing is placed until the row has a measured width.
  */
 export function resolveSidebarFooterLayout(input: {
   rowWidth: number;

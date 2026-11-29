@@ -3,6 +3,7 @@ export interface AddProjectHost {
   label: string;
   canAddProject: boolean;
   canBrowse: boolean;
+  canBrowseHostDirectories?: boolean;
   canCloneGithubRepositories: boolean;
   canSearchGithubRepositories: boolean;
   canCreateDirectory: boolean;
@@ -30,6 +31,12 @@ export type AddProjectPage =
   | ({ kind: "host" } & SearchPageState)
   | ({ kind: "method"; hostId: string; isSubmitting: boolean } & PageState)
   | ({ kind: "directory-search"; hostId: string; isSubmitting: boolean } & SearchPageState)
+  | ({
+      kind: "host-directory";
+      hostId: string;
+      path?: string;
+      isSubmitting: boolean;
+    } & SearchPageState)
   | ({ kind: "github-search"; hostId: string } & SearchPageState)
   | ({
       kind: "github-location";
@@ -42,6 +49,7 @@ export type AddProjectPage =
       kind: "new-directory-name";
       hostId: string;
       parentPath: string;
+      folderOnly?: boolean;
       name: string;
       activeIndex: number;
       error: string | null;
@@ -70,6 +78,16 @@ function methodPage(hostId: string): AddProjectPage {
   return { kind: "method", hostId, activeIndex: 0, error: null, isSubmitting: false };
 }
 
+function hostDirectoryPage(hostId: string, path?: string): AddProjectPage {
+  return { ...searchPage("host-directory"), hostId, path, isSubmitting: false };
+}
+
+function initialHostPage(host: AddProjectHost): AddProjectPage {
+  return host.canBrowseHostDirectories && host.canAddProject
+    ? hostDirectoryPage(host.serverId)
+    : methodPage(host.serverId);
+}
+
 export function openAddProjectFlow(input: OpenAddProjectFlowInput): AddProjectFlowState {
   const preferredHost = input.preferredHostId
     ? input.hosts.find((host) => host.serverId === input.preferredHostId)
@@ -79,7 +97,7 @@ export function openAddProjectFlow(input: OpenAddProjectFlowInput): AddProjectFl
 
   return {
     hosts: input.hosts,
-    pages: initialHost ? [methodPage(initialHost.serverId)] : [searchPage("host")],
+    pages: initialHost ? [initialHostPage(initialHost)] : [searchPage("host")],
     newDirectoryNameDrafts: {},
     githubLocationDrafts: {},
   };
@@ -102,7 +120,7 @@ export function applyAvailableAddProjectHosts(
   return {
     ...state,
     hosts,
-    pages: initialHost ? [methodPage(initialHost.serverId)] : state.pages,
+    pages: initialHost ? [initialHostPage(initialHost)] : state.pages,
   };
 }
 
@@ -143,6 +161,15 @@ export function chooseAddProjectHost(
   state: AddProjectFlowState,
   hostId: string,
 ): AddProjectFlowState {
+  const host = state.hosts.find((candidate) => candidate.serverId === hostId);
+  return pushAddProjectPage(state, host ? initialHostPage(host) : methodPage(hostId));
+}
+
+export function openHostDirectoryPage(state: AddProjectFlowState, hostId: string, path: string) {
+  return pushAddProjectPage(state, hostDirectoryPage(hostId, path));
+}
+
+export function openAddProjectMethods(state: AddProjectFlowState, hostId: string) {
   return pushAddProjectPage(state, methodPage(hostId));
 }
 
@@ -192,12 +219,14 @@ export function openNewDirectoryNamePage(
   state: AddProjectFlowState,
   hostId: string,
   parentPath: string,
+  folderOnly?: boolean,
 ): AddProjectFlowState {
   const draftKey = newDirectoryDraftKey(hostId, parentPath);
   return pushAddProjectPage(state, {
     kind: "new-directory-name",
     hostId,
     parentPath,
+    folderOnly,
     name: state.newDirectoryNameDrafts[draftKey] ?? "",
     activeIndex: 0,
     error: null,

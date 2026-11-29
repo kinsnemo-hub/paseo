@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ar: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "جارٍ البحث…",
     empty: "لا توجد نتائج",
@@ -272,6 +273,8 @@ export const ar: TranslationResources = {
       notFound: "لم يتم العثور على Agent",
       failedToLoad: "فشل تحميل الوكيل",
       reconnecting: "جارٍ إعادة الاتصال",
+      connectionTimedOut: "انتهت مهلة الاتصال",
+      hostUnreachable: "تعذّر الاتصال بالمضيف",
       updating: "جارٍ تحديث الرسائل",
       timelineSyncFailed: "تعذر تحديث سجل الوكيل.",
       timelineSyncRetrying: "جارٍ إعادة المحاولة…",
@@ -1201,6 +1204,17 @@ export const ar: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "الوسيط الرسمي · {{endpoint}}",
+      customRelay: "وسيط مخصص · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · الوسيط المهيأ: {{relay}}",
+      lan: "اتصال مباشر عبر الشبكة المحلية",
+      directTcp: "اتصال مباشر",
+      directSocket: "اتصال محلي",
+      directPipe: "اتصال محلي",
+      remoteSsh: "اتصال SSH",
+      routed: "عبر مضيف آخر",
+    },
     view: {
       failed: "تعذر تحميل عرض الشريط الجانبي.",
       useDefault: "استخدام العرض الافتراضي",
@@ -2239,7 +2253,21 @@ export const ar: TranslationResources = {
       saveAccessibility: "حفظ تعليق المراجعة",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · جلسات Paseo",
+    updateForPaseo: "حدّث ملحق Magpie على المضيف لعرض استخدام جلسات Paseo.",
+    periods: { today: "اليوم", week: "آخر 7 أيام", month: "هذا الشهر" },
+    total: "إجمالي الرموز",
+    inputOutput: "الإدخال / الإخراج",
+    cacheHit: "نسبة إصابة الذاكرة المؤقتة",
+    trend: "استخدام الرموز",
+    breakdown: "حسب الأداة والنموذج",
+    sorted: "حسب استخدام الرموز",
+    empty: "لا يوجد استخدام للرموز في هذه الفترة.",
+    noLog: "لا يوجد سجل استخدام Magpie على هذا المضيف.",
+  },
   providerUsage: {
+    sessionAccountTitle: "حصص حسابات الجلسات",
     checkUsage: "التحقق من الاستخدام",
     checkUsageHint: "ينطبق على {{host}} على جميع الأجهزة",
     off: "التحقق من الاستخدام متوقف على {{host}}.",
@@ -2671,6 +2699,17 @@ export const ar: TranslationResources = {
         description: "عرض مخطط للتنقل بين المطالبات",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "الوسيط الرسمي · {{endpoint}}",
+          customRelay: "وسيط مخصص · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · الوسيط المهيأ: {{relay}}",
+          lan: "اتصال مباشر عبر الشبكة المحلية",
+          directTcp: "اتصال مباشر",
+          directSocket: "اتصال محلي",
+          directPipe: "اتصال محلي",
+          remoteSsh: "اتصال SSH",
+          routed: "عبر مضيف آخر",
+        },
         view: {
           title: "عرض الشريط الجانبي",
           label: "العرض",

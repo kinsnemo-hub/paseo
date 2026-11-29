@@ -1,41 +1,50 @@
-import { useEffect } from "react";
-import { render } from "@testing-library/react";
-import { page } from "vitest/browser";
+import React, { useEffect } from "react";
+import { fireEvent, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { InlineHeaderView } from "@/components/adaptive-modal-sheet";
-import { buildSelectorProvider } from "@/provider-selection/provider-selection";
+import { i18n } from "@/i18n/i18next";
+import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 import { ModelBrowser, useModelBrowser } from "./model-browser";
 
 vi.mock("@/agent-profiles", () => ({ AgentProfileGlyph: () => null }));
-vi.mock("@/components/provider-icons", () => ({ useProviderIcon: () => () => null }));
 
 const providerId = "example-provider";
-const selectedModel = "alpha/model-a";
-const otherModel = "beta/model-d";
-const providers = [
-  buildSelectorProvider({
-    provider: providerId,
+const modelId = "alpha/vendor/model-a";
+const otherModelId = "beta/model-b";
+const viewportStyle: React.CSSProperties = {
+  width: 390,
+  height: 550,
+  display: "flex",
+  flexDirection: "column",
+};
+const providers: ProviderSelectorProvider[] = [
+  {
+    id: providerId,
     label: "Example Provider",
-    enabled: true,
-    status: "ready",
-    models: [
-      { id: selectedModel, label: "Model A" },
-      { id: "alpha/model-b", label: "Model B" },
-      { id: "alpha/model-c", label: "Model C" },
-      { id: otherModel, label: "Model D" },
-      { id: "auto/model-e", label: "Model E", metadata: { providerId: "Example Auto" } },
-      { id: "model-f", label: "Model F" },
-    ].map((model) => ({ ...model, provider: providerId })),
-  }),
+    modelSelection: {
+      kind: "models",
+      rows: [
+        { id: modelId, label: "Model A" },
+        { id: otherModelId, label: "Model B" },
+      ].map(({ id, label }) => ({
+        favoriteKey: `${providerId}:${id}`,
+        provider: providerId,
+        providerLabel: "Example Provider",
+        modelId: id,
+        modelLabel: label,
+        description: id,
+      })),
+    },
+  },
 ];
 
-it("opens provider directories, retains model identity, and searches across directories", async () => {
+it("expands groups inline and searches models in collapsed groups", () => {
   const onSelect = vi.fn();
   function Picker() {
     const state = useModelBrowser({
       providers,
       selectedProvider: providerId,
-      selectedModel,
+      selectedModel: modelId,
       isLoading: false,
       autoFocusSearch: false,
     });
@@ -44,48 +53,33 @@ it("opens provider directories, retains model identity, and searches across dire
       prepareToOpen();
     }, [prepareToOpen]);
     return (
-      <div
-        data-testid="model-picker-preview"
-        style={{
-          background: "white",
-          border: "1px solid #dddde3",
-          borderRadius: 12,
-          width: 520,
-          height: 355,
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-        }}
-      >
+      <div style={viewportStyle}>
         <InlineHeaderView header={state.header} />
         <ModelBrowser state={state} onSelect={onSelect} scrolling="independent" />
       </div>
     );
   }
 
+  void i18n;
   const screen = render(<Picker />);
-  try {
-    const directory = page.getByTestId("model-provider-alpha");
-    const selectedRow = page.getByTestId(`model-row-${providerId}-${selectedModel}`);
-    const otherRow = page.getByTestId(`model-row-${providerId}-${otherModel}`);
-    await expect.element(directory).toBeVisible();
-    await expect.element(page.getByTestId("model-provider-Example Auto")).toBeVisible();
-    await expect.element(page.getByTestId(`model-row-${providerId}-model-f`)).toBeVisible();
-    await expect.element(selectedRow).not.toBeInTheDocument();
+  const group = screen.getByTestId("model-group-alpha");
+  const selectedRow = `model-row-${providerId}-${modelId}`;
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByTestId(selectedRow)).toBeNull();
 
-    await directory.click();
-    await expect.element(selectedRow).toHaveAttribute("aria-selected", "true");
-    await expect.element(otherRow).not.toBeInTheDocument();
-    await selectedRow.click();
-    expect(onSelect).toHaveBeenCalledWith(providerId, selectedModel);
+  fireEvent.click(group);
+  expect(group.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByTestId(selectedRow).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByTestId("model-group-beta")).toBeTruthy();
 
-    await page.getByTestId("sheet-header-back").click();
-    await expect.element(directory).toBeVisible();
-    await page.getByTestId("model-search-input").fill("model-d");
-    await expect.element(directory).not.toBeInTheDocument();
-    await otherRow.click();
-    expect(onSelect).toHaveBeenCalledWith(providerId, otherModel);
-  } finally {
-    screen.unmount();
-  }
+  const search = screen.getByTestId("model-search-input");
+  fireEvent.change(search, { target: { value: "model-b" } });
+  expect(screen.queryByTestId("model-group-beta")).toBeNull();
+  fireEvent.click(screen.getByTestId(`model-row-${providerId}-${otherModelId}`));
+  expect(onSelect).toHaveBeenCalledWith(providerId, otherModelId);
+
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.getByTestId(selectedRow)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("model-group-alpha"));
+  expect(screen.queryByTestId(selectedRow)).toBeNull();
 });

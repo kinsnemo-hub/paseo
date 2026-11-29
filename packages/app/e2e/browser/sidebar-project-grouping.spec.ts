@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { expect } from "@playwright/test";
 import { test as base } from "../support/fixtures";
 import {
   beginWorkspaceFromProject,
@@ -15,7 +16,6 @@ import {
   openProjectDirectory,
   openProjectDirectoryWithHosts,
   renameProject,
-  selectWorkspaceHost,
 } from "../support/helpers/project-grouping";
 import {
   type IsolatedHostDaemon,
@@ -41,7 +41,7 @@ interface HostConnection {
 }
 
 interface ProjectDirectoryScenario {
-  hosts: HostConnection[];
+  hosts: [HostConnection, ...HostConnection[]] | [];
   primaryLabel?: string;
 }
 
@@ -334,15 +334,29 @@ async function openScenario(
 test.describe("Sidebar project grouping", () => {
   test.describe.configure({ timeout: 120_000 });
 
-  test("groups projects with the same Git remote across hosts", async ({
+  test("lists shared projects under their own hosts and collapses hosts independently", async ({
     page,
     crossHostProject,
   }) => {
     await openScenario(page, crossHostProject);
+    const primaryId = getServerId();
+    const secondaryId = crossHostProject.hosts[0]!.serverId;
     await expectProjectContainsWorkspaces(page, {
       projectName: GROUPED_PROJECT_NAME,
-      workspaceNames: ["Primary workspace", "Secondary workspace"],
+      workspaces: [
+        { serverId: primaryId, name: "Primary workspace" },
+        { serverId: secondaryId, name: "Secondary workspace" },
+      ],
     });
+    const toggle = page.getByTestId(`sidebar-host-group-toggle-${primaryId}`);
+    const primary = page.getByTestId(`sidebar-host-group-${primaryId}`);
+    const secondary = page.getByTestId(`sidebar-host-group-${secondaryId}`);
+    await expect(toggle).toHaveAccessibleName(/Primary Host.*Direct connection/);
+    await toggle.click();
+    await expect(primary.getByText("Primary workspace", { exact: true })).toHaveCount(0);
+    await expect(secondary.getByText("Secondary workspace", { exact: true })).toBeVisible();
+    await toggle.click();
+    await expect(primary.getByText("Primary workspace", { exact: true })).toBeVisible();
   });
 
   test("groups persisted projects missing project keys after boot", async ({
@@ -352,7 +366,10 @@ test.describe("Sidebar project grouping", () => {
     await openScenario(page, reconciledCrossHostProject);
     await expectProjectContainsWorkspaces(page, {
       projectName: GROUPED_PROJECT_NAME,
-      workspaceNames: ["Recovered primary workspace", "Recovered secondary workspace"],
+      workspaces: reconciledCrossHostProject.hosts.map(({ serverId }, index) => ({
+        serverId,
+        name: index === 0 ? "Recovered primary workspace" : "Recovered secondary workspace",
+      })),
     });
   });
 
@@ -374,7 +391,13 @@ test.describe("Sidebar project grouping", () => {
     await openScenario(page, crossHostSubdirectoryProject);
     await expectProjectContainsWorkspaces(page, {
       projectName: GROUPED_PROJECT_NAME,
-      workspaceNames: ["Primary app workspace", "Secondary app workspace"],
+      workspaces: [
+        { serverId: getServerId(), name: "Primary app workspace" },
+        {
+          serverId: crossHostSubdirectoryProject.hosts[0]!.serverId,
+          name: "Secondary app workspace",
+        },
+      ],
     });
   });
 
@@ -406,42 +429,33 @@ test.describe("Sidebar project grouping", () => {
     await expectProjectSettingsName(page, GROUPED_PROJECT_NAME);
   });
 
-  test("creates a workspace on the selected host from a grouped project", async ({
+  test("creates a workspace on the host that owns the project row", async ({
     page,
     crossHostProject,
   }) => {
     await openScenario(page, crossHostProject);
-    await beginWorkspaceFromProject(page, GROUPED_PROJECT_NAME);
-    await selectWorkspaceHost(page, SECONDARY_HOST_LABEL);
+    const serverId = crossHostProject.hosts[0]!.serverId;
+    await beginWorkspaceFromProject(page, GROUPED_PROJECT_NAME, serverId);
+    await expectWorkspaceHost(page, SECONDARY_HOST_LABEL);
     await createWorkspaceWithoutAgent(page);
     await expectProjectWorkspaceCountForHost(page, {
       projectName: GROUPED_PROJECT_NAME,
-      hostName: SECONDARY_HOST_LABEL,
+      serverId,
       count: 2,
     });
   });
-  test("creates grouped project workspaces on the active workspace host", async ({
+  test("honors the target project host while another host's workspace is active", async ({
     page,
     crossHostProject,
   }) => {
     await openScenario(page, crossHostProject);
     await openGroupedProjectWorkspace(page, GROUPED_PROJECT_NAME, "Secondary workspace");
-    await beginWorkspaceFromProject(page, GROUPED_PROJECT_NAME);
-    await expectWorkspaceHost(page, SECONDARY_HOST_LABEL);
-    await createWorkspaceWithoutAgent(page);
-    await expectProjectWorkspaceCountForHost(page, {
-      projectName: GROUPED_PROJECT_NAME,
-      hostName: SECONDARY_HOST_LABEL,
-      count: 2,
-    });
-
-    await openGroupedProjectWorkspace(page, GROUPED_PROJECT_NAME, "Primary workspace");
-    await beginWorkspaceFromProject(page, GROUPED_PROJECT_NAME);
+    await beginWorkspaceFromProject(page, GROUPED_PROJECT_NAME, getServerId());
     await expectWorkspaceHost(page, PRIMARY_HOST_LABEL);
     await createWorkspaceWithoutAgent(page);
     await expectProjectWorkspaceCountForHost(page, {
       projectName: GROUPED_PROJECT_NAME,
-      hostName: PRIMARY_HOST_LABEL,
+      serverId: getServerId(),
       count: 2,
     });
   });

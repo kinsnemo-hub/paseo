@@ -1,8 +1,45 @@
-import { mkdir, rmdir, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
+import { execFile } from "node:child_process";
+import { mkdir, readdir, rmdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, parse, relative, resolve, sep, win32 } from "node:path";
+import { promisify } from "node:util";
 import type { ProjectCreateDirectoryErrorCode } from "@getpaseo/protocol/messages";
 import { expandTilde } from "../utils/path.js";
 import type { PersistedProjectRecord } from "./workspace-registry.js";
+
+const execFileAsync = promisify(execFile);
+
+export async function browseProjectDirectories(cwd?: string): Promise<string[]> {
+  if (cwd === undefined) {
+    if (process.platform !== "win32") return [parse(homedir()).root];
+    const fsutil = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "fsutil.exe");
+    // Enumerating drive letters does not wait for disconnected network shares to reconnect.
+    const { stdout } = await execFileAsync(fsutil, ["fsinfo", "drives"], {
+      windowsHide: true,
+      timeout: 3_000,
+    });
+    return stdout.match(/\b[A-Z]:\\/g) ?? [];
+  }
+
+  const folder = expandTilde(cwd.trim());
+  if (!isAbsolute(folder)) throw new Error("An absolute directory path is required");
+  const entries = await readdir(folder, { withFileTypes: true });
+  const directories: string[] = [];
+  for (const entry of entries) {
+    const child = join(folder, entry.name);
+    if (entry.isDirectory()) directories.push(child);
+    else if (
+      entry.isSymbolicLink() &&
+      (await stat(child).then(
+        (target) => target.isDirectory(),
+        () => false,
+      ))
+    ) {
+      directories.push(child);
+    }
+  }
+  return directories.sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+}
 
 export class ProjectDirectoryRequestError extends Error {
   constructor(
@@ -48,33 +85,8 @@ export async function createProjectDirectory(
   input: CreateProjectDirectoryInput,
   dependencies: CreateProjectDirectoryDependencies,
 ): Promise<CreateProjectDirectoryResult> {
-  validateDirectoryName(input.name);
-
-  const requestedParentPath = input.parentPath.trim();
-  if (!requestedParentPath) {
-    throw new ProjectDirectoryRequestError(
-      "parent_directory_not_found",
-      "Parent directory is required",
-    );
-  }
-  const parentDirectory = resolve(expandTilde(requestedParentPath));
-  const directoryPath = resolve(parentDirectory, input.name);
-  if (!isPathInside(parentDirectory, directoryPath)) {
-    throw new ProjectDirectoryRequestError(
-      "invalid_name",
-      "Directory name must resolve inside the selected parent",
-    );
-  }
-
   const filesystem = dependencies.filesystem ?? nodeProjectDirectoryFileSystem;
-  await requireExistingParent(filesystem, parentDirectory);
-
-  try {
-    await filesystem.mkdir(directoryPath);
-  } catch (error) {
-    throw mapCreateDirectoryError(error, directoryPath);
-  }
-
+  const directoryPath = await createProjectFolder(input, filesystem);
   try {
     const project = await dependencies.registerProject(directoryPath);
     return { directoryPath, project };
@@ -94,6 +106,39 @@ export async function createProjectDirectory(
       directoryPath,
     );
   }
+}
+
+export async function createProjectFolder(
+  input: CreateProjectDirectoryInput,
+  filesystem: ProjectDirectoryFileSystem = nodeProjectDirectoryFileSystem,
+): Promise<string> {
+  validateDirectoryName(input.name);
+
+  const requestedParentPath = input.parentPath.trim();
+  if (!requestedParentPath) {
+    throw new ProjectDirectoryRequestError(
+      "parent_directory_not_found",
+      "Parent directory is required",
+    );
+  }
+  const parentDirectory = resolve(expandTilde(requestedParentPath));
+  const directoryPath = resolve(parentDirectory, input.name);
+  if (!isPathInside(parentDirectory, directoryPath)) {
+    throw new ProjectDirectoryRequestError(
+      "invalid_name",
+      "Directory name must resolve inside the selected parent",
+    );
+  }
+
+  await requireExistingParent(filesystem, parentDirectory);
+
+  try {
+    await filesystem.mkdir(directoryPath);
+  } catch (error) {
+    throw mapCreateDirectoryError(error, directoryPath);
+  }
+
+  return directoryPath;
 }
 
 export function validateDirectoryName(name: string): void {

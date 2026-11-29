@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import type { FileReadSink } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore, type AgentFileExplorerState } from "@/stores/session-store";
 import { usePanelStore } from "@/stores/panel-store";
 import { revealExplorerDirectory } from "@/file-explorer/tree";
@@ -165,6 +166,19 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
     [client, normalizedWorkspaceRoot, t],
   );
 
+  const requestFileStream = useCallback(
+    async (path: string, onChunk: FileReadSink) => {
+      if (!normalizedWorkspaceRoot) {
+        throw new Error(t("workspace.fileExplorer.states.unavailable"));
+      }
+      if (!client) {
+        throw new Error(t("workspace.terminal.hostDisconnected"));
+      }
+      return client.readFileTo({ cwd: normalizedWorkspaceRoot, path, onChunk, timeout: 0 });
+    },
+    [client, normalizedWorkspaceRoot, t],
+  );
+
   const createEntry = useCallback(
     async (input: { parentPath: string; name: string; kind: "file" | "directory" }) => {
       if (!client || !normalizedWorkspaceRoot) {
@@ -262,6 +276,7 @@ export function useFileExplorerActions(params: { serverId: string } & FileExplor
     invalidateDirectoryListings,
     requestFileDownloadToken,
     requestFileBytes,
+    requestFileStream,
     createEntry,
     renameEntry,
     duplicateEntry,

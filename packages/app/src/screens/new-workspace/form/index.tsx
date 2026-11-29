@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import type { CheckoutWorktree, TerminalProfile } from "@getpaseo/protocol/messages";
@@ -500,16 +500,17 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
     ) : null;
   // Which one shows follows the isolation; they share a slot.
   const baseField = worktreeField ?? refField;
-  const launchField = (
-    <LaunchControl
-      variant={variant}
-      serverId={launch.serverId}
-      target={launch.target}
-      onChange={launch.onChange}
-      profiles={launch.profiles}
-      disabled={launch.disabled}
-    />
-  );
+  const launchField =
+    Platform.OS === "android" ? null : (
+      <LaunchControl
+        variant={variant}
+        serverId={launch.serverId}
+        target={launch.target}
+        onChange={launch.onChange}
+        profiles={launch.profiles}
+        disabled={launch.disabled}
+      />
+    );
 
   const pickers = (
     <>

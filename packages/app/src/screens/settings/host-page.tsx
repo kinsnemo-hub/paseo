@@ -120,7 +120,7 @@ function formatHostConnectionLabel(connection: HostConnection, t: TFunction): st
   if (connection.type === "remoteSsh") {
     return `${t("settings.host.badges.remoteSsh")} (${connection.host})`;
   }
-  return `TCP (${connection.endpoint})`;
+  return `${connection.type === "lanDirect" ? "LAN" : "TCP"} (${connection.endpoint})`;
 }
 
 function formatActiveConnectionBadge(

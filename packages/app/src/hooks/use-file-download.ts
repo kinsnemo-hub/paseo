@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useDownloadStore } from "@/stores/download-store";
 import { useFileExplorerActions } from "@/hooks/use-file-explorer-actions";
+import { isNative } from "@/constants/platform";
 
 interface UseFileDownloadParams {
   serverId: string;
@@ -31,7 +32,7 @@ export function useFileDownload({
     () => workspaceId?.trim() || normalizedWorkspaceRoot,
     [normalizedWorkspaceRoot, workspaceId],
   );
-  const { requestFileDownloadToken, requestFileBytes } = useFileExplorerActions({
+  const { requestFileDownloadToken, requestFileBytes, requestFileStream } = useFileExplorerActions({
     serverId,
     workspaceId,
     workspaceRoot: normalizedWorkspaceRoot,
@@ -52,12 +53,14 @@ export function useFileDownload({
         activeConnectionId: getHostRuntimeStore().getSnapshot(serverId)?.activeConnectionId ?? null,
         requestFileDownloadToken: (targetPath) => requestFileDownloadToken(targetPath),
         readFile: requestFileBytes,
+        readFileTo: isNative ? requestFileStream : undefined,
       });
     },
     [
       daemonProfile,
       requestFileBytes,
       requestFileDownloadToken,
+      requestFileStream,
       serverId,
       startDownload,
       workspaceScopeId,

@@ -5,7 +5,7 @@ import {
   type DaemonAuthFailureReason,
 } from "@getpaseo/client/internal/daemon-client";
 import type { DaemonClientConfig } from "@getpaseo/client/internal/daemon-client";
-import type { HostConnection } from "@/types/host-connection";
+import type { HostConnection, LanDirectHostConnection } from "@/types/host-connection";
 import { createAppWebSocketFactory } from "@/runtime/websocket-factory";
 import { createHostLogger } from "@/runtime/host-logger";
 import { getOrCreateClientId } from "./client-id";
@@ -133,6 +133,21 @@ function resolveConnectionCredentials(
   };
 }
 
+export function buildLanDirectConfig(
+  connection: LanDirectHostConnection,
+): Pick<DaemonClientConfig, "url" | "e2ee" | "localCredential" | "connectTimeoutMs"> {
+  return {
+    url: buildDaemonWebSocketUrl(connection.endpoint, { useTls: false }),
+    e2ee: {
+      enabled: true,
+      daemonPublicKeyB64: connection.daemonPublicKeyB64,
+      minimumMode: "protected",
+    },
+    localCredential: () => connection.token,
+    connectTimeoutMs: 1800,
+  };
+}
+
 export async function buildClientConfig(
   connection: HostConnection,
   serverId?: string,
@@ -196,6 +211,10 @@ export async function buildClientConfig(
       ...base,
       url: buildDaemonWebSocketUrl(connection.endpoint, { useTls: connection.useTls ?? false }),
     };
+  }
+
+  if (connection.type === "lanDirect") {
+    return { ...base, ...buildLanDirectConfig(connection) };
   }
 
   if (!serverId) {

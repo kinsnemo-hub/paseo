@@ -132,6 +132,10 @@ function collectSensitiveHostValues(hosts: HostProfile[]): string[] {
       values.add(connection.id);
       if (connection.type === "directTcp") {
         values.add(connection.endpoint);
+      } else if (connection.type === "lanDirect") {
+        values.add(connection.endpoint);
+        values.add(connection.daemonPublicKeyB64);
+        values.add(connection.token);
       } else if (connection.type === "relay") {
         values.add(connection.relayEndpoint);
         values.add(connection.daemonPublicKeyB64);

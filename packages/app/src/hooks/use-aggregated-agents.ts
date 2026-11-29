@@ -22,21 +22,24 @@ export interface AggregatedAgentsResult {
 
 const NO_AGENT_MAPS: Record<string, Map<string, Agent> | undefined> = Object.freeze({});
 const NO_AGENTS: AggregatedAgent[] = [];
+const unsubscribeNothing = () => {};
 
 export function useAggregatedAgents(options?: {
   includeArchived?: boolean;
   demand?: boolean;
+  serverIds?: readonly string[];
 }): AggregatedAgentsResult {
   const daemons = useHosts();
   const runtime = getHostRuntimeStore();
   const includeArchived = options?.includeArchived ?? false;
   const demand = options?.demand ?? true;
-  const serverIds = useMemo(() => daemons.map((daemon) => daemon.serverId), [daemons]);
+  const allServerIds = useMemo(() => daemons.map((daemon) => daemon.serverId), [daemons]);
+  const serverIds = options?.serverIds ?? allServerIds;
   useAllDirectoryDemand({ serverIds, enabled: demand });
   const runtimeVersion = useSyncExternalStore(
-    (onStoreChange) => runtime.subscribeAll(onStoreChange),
-    () => runtime.getVersion(),
-    () => runtime.getVersion(),
+    (onStoreChange) => (demand ? runtime.subscribeAll(onStoreChange) : unsubscribeNothing),
+    () => (demand ? runtime.getVersion() : 0),
+    () => (demand ? runtime.getVersion() : 0),
   );
 
   // The caller has said it does not need the directory, so stay off the agent maps entirely:
@@ -48,8 +51,8 @@ export function useAggregatedAgents(options?: {
         return NO_AGENT_MAPS;
       }
       const result: Record<string, Map<string, Agent> | undefined> = {};
-      for (const [serverId, session] of Object.entries(state.sessions)) {
-        result[serverId] = session.agents;
+      for (const serverId of serverIds) {
+        result[serverId] = state.sessions[serverId]?.agents;
       }
       return result;
     }),

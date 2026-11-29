@@ -1,14 +1,6 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ChevronUp,
-  CircleGauge,
-  CircleHelp,
-  FolderPlus,
-  Plus,
-  Server,
-  Settings,
-} from "lucide-react-native";
+import { ChevronUp, CircleGauge, FolderPlus, Plus, Server, Settings } from "lucide-react-native";
 import { withUnistyles } from "react-native-unistyles";
 import { HostStatusDotSlot } from "@/components/hosts/host-picker";
 import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
@@ -28,24 +20,20 @@ import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { orderHostsLocalFirst } from "@/types/host-connection";
 import { useOpenSidebarUsage } from "@/usage";
 import { SidebarFooterMenuTrigger } from "./sidebar-footer-menu-trigger";
-import { SidebarHelpMenuItems } from "./sidebar-help-menu";
 
 const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const ThemedFolderPlus = withUnistyles(FolderPlus);
 const ThemedCircleGauge = withUnistyles(CircleGauge);
 const ThemedServer = withUnistyles(Server);
-const ThemedCircleHelp = withUnistyles(CircleHelp);
 const ThemedSettings = withUnistyles(Settings);
 const ThemedPlus = withUnistyles(Plus);
 const addProjectLeading = <ThemedFolderPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const usageLeading = <ThemedCircleGauge size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const hostsLeading = <ThemedServer size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
-const helpLeading = <ThemedCircleHelp size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const settingsLeading = <ThemedSettings size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const addHostLeading = <ThemedPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 
 const HOSTS_PAGE_ID = "hosts";
-const HELP_PAGE_ID = "help";
 
 export interface SidebarFooterOverflowMenuProps {
   /** The footer actions that did not fit in the row, in row order. */
@@ -59,8 +47,7 @@ export interface SidebarFooterOverflowMenuProps {
 
 /**
  * The caret at the end of a footer row too narrow for every action. It lists the actions that
- * lost their place, with the same test IDs they carry in the row; Hosts and Help, menus of their
- * own in the row, open as pages of this menu.
+ * lost their place, with the same test IDs they carry in the row. Hosts opens as a submenu.
  */
 export function SidebarFooterOverflowMenu({
   actions,
@@ -75,7 +62,6 @@ export function SidebarFooterOverflowMenu({
   const openUsage = useOpenSidebarUsage();
   const newAgentKeys = useShortcutKeys("new-agent");
   const settingsKeys = useShortcutKeys("toggle-settings");
-  const helpLabel = t("sidebar.help.trigger");
   const addProjectTrailing = useMemo(
     () => (newAgentKeys ? <Shortcut chord={newAgentKeys} /> : null),
     [newAgentKeys],
@@ -94,11 +80,8 @@ export function SidebarFooterOverflowMenu({
         content: <HostsPage onAddHost={onAddHost} onOpenHostSettings={onOpenHostSettings} />,
       });
     }
-    if (actions.includes("help")) {
-      result.push({ id: HELP_PAGE_ID, title: helpLabel, content: <SidebarHelpMenuItems /> });
-    }
     return result;
-  }, [actions, helpLabel, labels.hosts, onAddHost, onOpenHostSettings]);
+  }, [actions, labels.hosts, onAddHost, onOpenHostSettings]);
 
   function renderAction(action: SidebarFooterAction): ReactElement {
     switch (action) {
@@ -134,17 +117,6 @@ export function SidebarFooterOverflowMenu({
             leading={hostsLeading}
           >
             {labels.hosts}
-          </DropdownMenuSubTrigger>
-        );
-      case "help":
-        return (
-          <DropdownMenuSubTrigger
-            key={action}
-            id={HELP_PAGE_ID}
-            testID="sidebar-help"
-            leading={helpLeading}
-          >
-            {helpLabel}
           </DropdownMenuSubTrigger>
         );
       case "settings":

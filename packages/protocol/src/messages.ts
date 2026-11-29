@@ -2823,6 +2823,7 @@ export const DirectorySuggestionsRequestSchema = z.object({
   type: z.literal("directory_suggestions_request"),
   query: z.string(),
   cwd: z.string().optional(),
+  browse: z.boolean().optional(),
   includeFiles: z.boolean().optional(),
   includeDirectories: z.boolean().optional(),
   matchMode: z.enum(["fuzzy", "suffix"]).optional(),
@@ -2937,6 +2938,7 @@ export const ProjectCreateDirectoryRequestSchema = z.object({
   type: z.literal("project.create_directory.request"),
   parentPath: z.string(),
   name: z.string(),
+  folderOnly: z.boolean().optional(),
   requestId: z.string(),
 });
 
@@ -3955,6 +3957,10 @@ export const ServerInfoStatusPayloadSchema = z
     serverId: z.string().trim().min(1),
     hostname: ServerInfoHostnameSchema.optional(),
     version: ServerInfoVersionSchema.optional(),
+    // Sent only to LAN-capable clients on an authenticated protected relay connection.
+    lanDirect: z
+      .object({ endpoint: z.string(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+      .optional(),
     // Authenticated producer for host registration ownership, separate from admission authority.
     sourceId: z.string().optional(),
     // COMPAT(sessionPermissions): optional while clients support older daemons.
@@ -4137,6 +4143,8 @@ export const ServerInfoStatusPayloadSchema = z
         workspaceGithubRepositorySearch: z.boolean().optional(),
         // COMPAT(projectCreateDirectory): added in v0.1.108, remove gate after 2027-01-15.
         projectCreateDirectory: z.boolean().optional(),
+        // COMPAT(projectBrowseDirectories): added in the VPS build on 2026-11-24.
+        projectBrowseDirectories: z.boolean().optional(),
         // COMPAT(projectList): added in v0.2.4, drop the gate when floor >= v0.2.4.
         projectList: z.boolean().optional(),
         // COMPAT(projectSuggestions): added in v0.14.1, remove gate after 2027-05-01.

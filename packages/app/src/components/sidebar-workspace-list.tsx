@@ -94,6 +94,8 @@ import { confirmDialog } from "@/utils/confirm-dialog";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { SidebarStatusWorkspaceList } from "@/components/sidebar/sidebar-status-list";
 import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
+import type { SidebarHostGroup } from "@/components/sidebar/sidebar-projection";
+import { SidebarHostGroupHeader } from "@/components/sidebar/sidebar-host-group-header";
 import {
   SidebarWorkspaceContextMenu,
   SidebarWorkspaceMenu,
@@ -112,6 +114,7 @@ import {
   SidebarWorkspaceTrailingActionOverlay,
   SidebarWorkspaceTrailingActionSlot,
 } from "@/components/sidebar/sidebar-workspace-row-content";
+import { SidebarWorkingRowGlow } from "@/components/sidebar/sidebar-working-row-glow";
 import { useOpenKebabMenuVisibility } from "@/components/sidebar/use-open-kebab-menu-visibility";
 import {
   SidebarFilterEmptyState,
@@ -160,6 +163,7 @@ import { bySizing } from "@/components/ui/control-geometry";
 const workspaceKeyExtractor = (workspace: SidebarWorkspacePlacement) => workspace.workspaceKey;
 
 const projectViewKeyExtractor = (project: SidebarProjectEntry) => project.viewKey;
+const noHostBadges: ReadonlyMap<string, HostBadgeModel> = new Map();
 
 const WORKSPACE_STATUS_DOT_WIDTH = 14;
 const ThemedExternalLink = withUnistyles(ExternalLink);
@@ -216,6 +220,7 @@ function selectionForSelectedWorkspace(
 }
 
 interface SidebarWorkspaceListProps {
+  hostGroups: SidebarHostGroup[];
   workspaceGroups: SidebarWorkspaceGroup[];
   /** What `useProjectIcons` is asked for, straight from the projection. See `SidebarProjection`. */
   projectIconTargets: SidebarProjectIconTarget[];
@@ -248,6 +253,7 @@ interface ProjectHeaderRowProps {
   displayName: string;
   iconDataUri: string | null;
   statusBucket: SidebarStateBucket | null;
+  hasRunningWorkspace: boolean;
   selected?: boolean;
   chevron: "expand" | "collapse" | null;
   onPress: () => void;
@@ -862,6 +868,7 @@ function ProjectHeaderRow({
   displayName,
   iconDataUri,
   statusBucket,
+  hasRunningWorkspace,
   selected = false,
   chevron,
   onPress,
@@ -940,6 +947,7 @@ function ProjectHeaderRow({
 
   const rowChildren = (
     <>
+      {hasRunningWorkspace && !isArchiving ? <SidebarWorkingRowGlow bucket="running" /> : null}
       <View style={styles.projectRowLeft}>
         <ProjectLeadingVisual
           displayName={displayName}
@@ -1153,6 +1161,9 @@ function WorkspaceRowInner({
               onPress={isEditingTitle ? undefined : handlePress}
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
+              {!isArchiving && !isCreating ? (
+                <SidebarWorkingRowGlow bucket={workspace.statusBucket} />
+              ) : null}
               <SidebarWorkspaceRowContent
                 workspace={workspace}
                 hostBadge={hostBadge}
@@ -1512,6 +1523,7 @@ function ProjectBlock({
   project,
   workspaceEntriesByKey,
   collapsed,
+  hasRunningWorkspace,
   displayName,
   iconDataUri,
   selectionEnabled,
@@ -1540,6 +1552,7 @@ function ProjectBlock({
   project: SidebarProjectEntry;
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   collapsed: boolean;
+  hasRunningWorkspace: boolean;
   displayName: string;
   iconDataUri: string | null;
   selectionEnabled: boolean;
@@ -1804,6 +1817,7 @@ function ProjectBlock({
         displayName={displayName}
         iconDataUri={iconDataUri}
         statusBucket={aggregateStatusBucket}
+        hasRunningWorkspace={hasRunningWorkspace}
         selected={false}
         chevron={rowModel.chevron}
         onPress={handleToggleCollapsed}
@@ -1835,6 +1849,7 @@ function areProjectBlockPropsEqual(previous: ProjectBlockProps, next: ProjectBlo
     previous.project === next.project &&
     projectWorkspaceEntriesEqual(previous, next) &&
     previous.collapsed === next.collapsed &&
+    previous.hasRunningWorkspace === next.hasRunningWorkspace &&
     previous.displayName === next.displayName &&
     previous.iconDataUri === next.iconDataUri &&
     previous.selectionEnabled === next.selectionEnabled &&
@@ -1917,6 +1932,7 @@ function areProjectBlockSelectionsEqual(
 const MemoProjectBlock = memo(ProjectBlock, areProjectBlockPropsEqual);
 
 export function SidebarWorkspaceList({
+  hostGroups,
   workspaceGroups,
   projectIconTargets,
   pinnedGroups,
@@ -2013,6 +2029,7 @@ export function SidebarWorkspaceList({
       />
     ) : (
       <ProjectModeList
+        hostGroups={hostGroups}
         projects={projects}
         pinnedGroups={pinnedGroups}
         workspaceEntriesByKey={workspaceEntriesByKey}
@@ -2109,6 +2126,7 @@ function SidebarGroupedModeList({
 }
 
 function ProjectModeList({
+  hostGroups,
   projects,
   pinnedGroups,
   workspaceEntriesByKey,
@@ -2161,6 +2179,9 @@ function ProjectModeList({
   const togglePinnedCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.togglePinnedCollapsed,
   );
+  const toggleHostCollapsed = useSidebarCollapsedSectionsStore(
+    (state) => state.toggleWorkspaceGroupCollapsed,
+  );
 
   const manualSort = useSidebarViewStore((state) => state.workspaceSort === "manual");
   const getWorkspaceOrder = useSidebarOrderStore((state) => state.getWorkspaceOrder);
@@ -2174,7 +2195,7 @@ function ProjectModeList({
   );
   const selectionEnabled = isWorkspaceRoute;
   const activeWorkspaceSelection = useActiveWorkspaceSelection();
-  const { pinnedChats, unpinnedProjects } = pinnedGroups;
+  const { pinnedChats } = pinnedGroups;
   const [pinnedChatsExpanded, setPinnedChatsExpanded] = useState(false);
   const togglePinnedChatsExpanded = useCallback(
     () => setPinnedChatsExpanded((current) => !current),
@@ -2332,6 +2353,18 @@ function ProjectModeList({
     );
   }, []);
 
+  const runningProjectKeysByHost = useMemo(() => {
+    const keysByHost = new Map<string, Set<string>>();
+    for (const workspace of workspaceEntriesByKey.values()) {
+      if (workspace.statusBucket === "running" && !workspace.archivingAt) {
+        const keys = keysByHost.get(workspace.serverId) ?? new Set<string>();
+        keys.add(workspace.projectViewKey);
+        keysByHost.set(workspace.serverId, keys);
+      }
+    }
+    return keysByHost;
+  }, [workspaceEntriesByKey]);
+
   const renderProjectBlock = useCallback(
     (
       item: SidebarProjectEntry,
@@ -2347,6 +2380,9 @@ function ProjectModeList({
           project={item}
           workspaceEntriesByKey={workspaceEntriesByKey}
           collapsed={collapsedProjectKeys.has(item.viewKey)}
+          hasRunningWorkspace={
+            runningProjectKeysByHost.get(item.hosts[0]?.serverId ?? "")?.has(item.viewKey) ?? false
+          }
           displayName={item.projectName}
           iconDataUri={projectIconByProjectViewKey.get(item.viewKey) ?? null}
           selectionEnabled={selectionEnabled}
@@ -2367,7 +2403,7 @@ function ProjectModeList({
           dragHandleProps={dragState.dragHandleProps}
           creatingWorkspaceIds={creatingWorkspaceIds}
           activeWorkspaceSelection={activeWorkspaceSelection}
-          hostBadgeByServerId={hostBadgeByServerId}
+          hostBadgeByServerId={noHostBadges}
           supportsMultiplicityByServerId={supportsMultiplicityByServerId}
           supportsPinningByServerId={supportsPinningByServerId}
           onToggleWorkspacePin={onToggleWorkspacePin}
@@ -2384,13 +2420,13 @@ function ProjectModeList({
       parentGestureRef,
       dragGestureHostActive,
       handleWorkspaceReorder,
-      hostBadgeByServerId,
       supportsMultiplicityByServerId,
       supportsPinningByServerId,
       onToggleWorkspacePin,
       onWorkspacePress,
       onToggleProjectCollapsed,
       projectIconByProjectViewKey,
+      runningProjectKeysByHost,
       selectionEnabled,
       shortcutIndexByWorkspaceKey,
       showShortcutBadges,
@@ -2472,20 +2508,27 @@ function ProjectModeList({
     projects.length === 0 ? (
       <SidebarProjectEmptyState onAddProject={onAddProject} onImportSession={onImportSession} />
     ) : (
-      <DraggableList
-        testID="sidebar-project-list"
-        data={unpinnedProjects}
-        keyExtractor={projectViewKeyExtractor}
-        renderItem={renderProject}
-        onDragEnd={handleProjectDragEnd}
-        extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
-        scrollEnabled={false}
-        useDragHandle
-        nestable={platformIsNative}
-        simultaneousGestureRef={parentGestureRef}
-        gestureHostPresented={dragGestureHostActive}
-        containerStyle={styles.projectListContainer}
-      />
+      hostGroups.map((group) => (
+        <View key={group.key} testID={`sidebar-host-group-${group.host.serverId}`}>
+          <SidebarHostGroupHeader group={group} onToggle={toggleHostCollapsed} />
+          {group.collapsed ? null : (
+            <DraggableList
+              testID="sidebar-project-list"
+              data={group.projects}
+              keyExtractor={projectViewKeyExtractor}
+              renderItem={renderProject}
+              onDragEnd={handleProjectDragEnd}
+              extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
+              scrollEnabled={false}
+              useDragHandle
+              nestable={platformIsNative}
+              simultaneousGestureRef={parentGestureRef}
+              gestureHostPresented={dragGestureHostActive}
+              containerStyle={styles.projectListContainer}
+            />
+          )}
+        </View>
+      ))
     );
 
   const content = (
@@ -2526,16 +2569,8 @@ function ProjectModeList({
           )}
         </View>
       ) : null}
-      {/* The header carries the display menu, which is the only way back out of a filter, so it
-        stays for as long as a filter is what emptied the list. It is absent only when the
-        sidebar is genuinely empty, where a section heading would sit over nothing.
-        Every filter that can empty this branch needs a term here: a project filter pinned to a
-        project whose chats are all pinned leaves `unpinnedProjects` empty, and without its term
-        the header would go with it, taking the only route back to the filter page. */}
-      {unpinnedProjects.length > 0 ||
-      hasActiveHostFilter ||
-      hasActiveProjectFilter ||
-      sidebarFilterEmpty
+      {/* Keep the display menu available when the filters hide every project. */}
+      {hostGroups.length > 0 || hasActiveHostFilter || hasActiveProjectFilter || sidebarFilterEmpty
         ? listHeaderComponent
         : null}
       {sidebarFilterEmpty ? <SidebarFilterEmptyState /> : projectBody}
@@ -2587,6 +2622,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   projectListContainer: {
     width: "100%",
+    paddingLeft: theme.spacing[4],
   },
   pinnedSection: {
     marginBottom: theme.spacing[1],

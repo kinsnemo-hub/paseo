@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ru: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "Поиск…",
     empty: "Нет результатов",
@@ -274,6 +275,8 @@ export const ru: TranslationResources = {
       notFound: "Агент не найден",
       failedToLoad: "Не удалось загрузить агента",
       reconnecting: "Повторное подключение",
+      connectionTimedOut: "Время ожидания подключения истекло",
+      hostUnreachable: "Не удалось подключиться к хосту",
       updating: "Обновление сообщений",
       timelineSyncFailed: "Не удалось обновить историю агента.",
       timelineSyncRetrying: "Повторная попытка…",
@@ -1219,6 +1222,17 @@ export const ru: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "Официальный ретранслятор · {{endpoint}}",
+      customRelay: "Пользовательский ретранслятор · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · Настроен: {{relay}}",
+      lan: "Прямое подключение по локальной сети",
+      directTcp: "Прямое подключение",
+      directSocket: "Локальное подключение",
+      directPipe: "Локальное подключение",
+      remoteSsh: "Подключение по SSH",
+      routed: "Через другой хост",
+    },
     view: {
       failed: "Не удалось загрузить вид боковой панели.",
       useDefault: "Использовать стандартный вид",
@@ -2275,7 +2289,21 @@ export const ru: TranslationResources = {
       saveAccessibility: "Сохранить комментарий к ревью",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · Сеансы Paseo",
+    updateForPaseo: "Обновите плагин Magpie на хосте, чтобы увидеть расход за сеансы Paseo.",
+    periods: { today: "Сегодня", week: "Последние 7 дней", month: "Этот месяц" },
+    total: "Всего токенов",
+    inputOutput: "Ввод / вывод",
+    cacheHit: "Доля попаданий в кэш",
+    trend: "Расход токенов",
+    breakdown: "По средам и моделям",
+    sorted: "По расходу токенов",
+    empty: "За этот период токены не использовались.",
+    noLog: "На этом хосте нет журнала Magpie.",
+  },
   providerUsage: {
+    sessionAccountTitle: "Квоты аккаунтов сеансов",
     checkUsage: "Проверять использование",
     checkUsageHint: "Применяется к {{host}} на всех устройствах",
     off: "Проверка использования отключена на {{host}}.",
@@ -2680,6 +2708,17 @@ export const ru: TranslationResources = {
         description: "Показывать оглавление для перехода между запросами",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "Официальный ретранслятор · {{endpoint}}",
+          customRelay: "Пользовательский ретранслятор · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · Настроен: {{relay}}",
+          lan: "Прямое подключение по локальной сети",
+          directTcp: "Прямое подключение",
+          directSocket: "Локальное подключение",
+          directPipe: "Локальное подключение",
+          remoteSsh: "Подключение по SSH",
+          routed: "Через другой хост",
+        },
         view: {
           title: "Вид боковой панели",
           label: "Вид",

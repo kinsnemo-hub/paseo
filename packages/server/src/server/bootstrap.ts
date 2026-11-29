@@ -15,7 +15,7 @@ import express from "express";
 import { createServer as createHTTPServer, type IncomingMessage, type ServerResponse } from "http";
 import { constants, existsSync, unlinkSync } from "fs";
 import { open, rm, stat } from "fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { getHostName } from "./host-name.js";
 import path from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -193,6 +193,8 @@ import { applyTerminalAgentHookSetting } from "../terminal/agent-hooks/terminal-
 import { loadOrCreateDaemonKeyPair } from "./daemon-keypair.js";
 import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
 import { admitSecuredRelaySocket } from "./websocket/secure-relay-ingress.js";
+import { exportSecretKey } from "@getpaseo/relay/e2ee";
+import { startLanDirectServer } from "./lan-direct-server.js";
 import type { PushNotificationSender } from "./push/index.js";
 import { getOrCreateServerId } from "./server-id.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
@@ -419,6 +421,8 @@ export type DaemonLifecycleIntent =
 
 export interface PaseoDaemonConfig {
   listen: string;
+  lanDirectListen?: string;
+  lanDirectInterface?: string;
   paseoHome: string;
   daemonVersion?: string;
   desktopManaged?: boolean;
@@ -704,6 +708,7 @@ export async function createPaseoDaemon(
     logger.warn({ err: error }, "Failed to reconcile managed helper process ledger");
   });
   let relayRuntime: RelayRuntime | null = null;
+  let lanDirect: Awaited<ReturnType<typeof startLanDirectServer>> | null = null;
 
   const staticDir = config.staticDir;
   const downloadTokenTtlMs = config.downloadTokenTtlMs ?? 60000;
@@ -1891,6 +1896,19 @@ export async function createPaseoDaemon(
               mcpBaseUrl,
               {
                 getAllowedOrigins: () => allowedOrigins,
+                getLanDirectOffer: (passwordHash) =>
+                  lanDirect?.endpoint
+                    ? {
+                        endpoint: lanDirect.endpoint,
+                        token: createHmac(
+                          "sha256",
+                          exportSecretKey(daemonKeyPair.keyPair.secretKey),
+                        )
+                          .update("paseo-lan-direct-v1\0")
+                          .update(passwordHash ?? "")
+                          .digest("base64url"),
+                      }
+                    : null,
                 getHostnames: () => configuredHostnames,
                 daemonStatusRpc: dependencies.serverFeatureOverrides?.daemonStatusRpc,
                 relayConfig: dependencies.serverFeatureOverrides?.relayConfig,
@@ -1962,6 +1980,33 @@ export async function createPaseoDaemon(
             await changeRequestWatches.start();
             wsServer.beginAcceptingConnections();
             const relaySecurityLogger = logger.child({ module: "relay-security" });
+            if (config.lanDirectListen) {
+              lanDirect = await startLanDirectServer({
+                listen: config.lanDirectListen,
+                interfaceName: config.lanDirectInterface,
+                onEndpointChanged: () => wsServer?.broadcastLanDirectUpdate(),
+                logger,
+                attach: (socket) =>
+                  admitSecuredRelaySocket(
+                    socket,
+                    {
+                      daemonKeyPair: daemonKeyPair.keyPair,
+                      logger: relaySecurityLogger,
+                      requireProtectedMode: () => true,
+                    },
+                    async (secured) => {
+                      if (!wsServer) throw new Error("WebSocket server is not ready");
+                      await wsServer.attachExternalSocket(secured.socket, {
+                        transport: "lan",
+                        securityMode: secured.securityMode,
+                      });
+                    },
+                  ),
+              }).catch((error) => {
+                logger.warn({ err: error }, "LAN direct unavailable; continuing daemon startup");
+                return null;
+              });
+            }
             relayRuntime = createRelayRuntime({
               config: {
                 enabled: relayEnabled,
@@ -2017,6 +2062,7 @@ export async function createPaseoDaemon(
       speechService.start();
       scriptHealthMonitor.start();
     } catch (error) {
+      await lanDirect?.stop();
       localCredential = null;
       await deleteLocalCredential(config.paseoHome);
       unsubscribePluginProviders();
@@ -2099,6 +2145,7 @@ export async function createPaseoDaemon(
     }
     await speechService.stop();
     await scheduleService.stop().catch(() => undefined);
+    await lanDirect?.stop();
     await relayRuntime?.stop().catch(() => undefined);
     if (wsServer) {
       await wsServer.close();

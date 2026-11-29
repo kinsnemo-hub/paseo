@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ja: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "検索中…",
     empty: "結果がありません",
@@ -274,6 +275,8 @@ export const ja: TranslationResources = {
       notFound: "エージェントが見つかりません",
       failedToLoad: "エージェントの読み込みに失敗しました",
       reconnecting: "再接続中",
+      connectionTimedOut: "接続がタイムアウトしました",
+      hostUnreachable: "ホストに接続できません",
       updating: "メッセージを更新中",
       timelineSyncFailed: "エージェントの履歴を更新できませんでした。",
       timelineSyncRetrying: "再試行しています…",
@@ -1214,6 +1217,17 @@ export const ja: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "公式リレー · {{endpoint}}",
+      customRelay: "カスタムリレー · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · 設定済み: {{relay}}",
+      lan: "LAN 直接接続",
+      directTcp: "直接接続",
+      directSocket: "ローカル接続",
+      directPipe: "ローカル接続",
+      remoteSsh: "SSH 接続",
+      routed: "別のホスト経由",
+    },
     view: {
       failed: "サイドバーのビューを読み込めませんでした。",
       useDefault: "デフォルトのビューを使用",
@@ -2262,7 +2276,22 @@ export const ja: TranslationResources = {
       saveAccessibility: "レビューコメントを保存",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · Paseo セッション",
+    updateForPaseo:
+      "ホストの Magpie プラグインを更新すると、Paseo セッションの使用量を確認できます。",
+    periods: { today: "今日", week: "過去7日間", month: "今月" },
+    total: "合計トークン",
+    inputOutput: "入力 / 出力",
+    cacheHit: "キャッシュヒット率",
+    trend: "トークン使用量",
+    breakdown: "ハーネスとモデル別",
+    sorted: "使用量順",
+    empty: "この期間のトークン使用量はありません。",
+    noLog: "このホストに Magpie の使用量ログがありません。",
+  },
   providerUsage: {
+    sessionAccountTitle: "セッションで使用したアカウントの利用枠",
     checkUsage: "使用状況を確認",
     checkUsageHint: "すべてのデバイスで {{host}} に適用",
     off: "{{host}} の使用状況確認はオフです。",
@@ -2658,6 +2687,17 @@ export const ja: TranslationResources = {
         description: "プロンプト間を移動するためのアウトラインを表示します",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "公式リレー · {{endpoint}}",
+          customRelay: "カスタムリレー · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · 設定済み: {{relay}}",
+          lan: "LAN 直接接続",
+          directTcp: "直接接続",
+          directSocket: "ローカル接続",
+          directPipe: "ローカル接続",
+          remoteSsh: "SSH 接続",
+          routed: "別のホスト経由",
+        },
         view: {
           title: "サイドバーのビュー",
           label: "ビュー",

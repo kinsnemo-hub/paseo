@@ -258,13 +258,18 @@ function MobileWorkspaceTabOption({
     (presentation: WorkspaceTabPresentation) => (
       <WorkspaceTabOptionRow
         presentation={presentation}
+        hostIndicatorServerId={
+          tab.target.kind === "agent" || tab.target.kind === "provider_subagent"
+            ? normalizedServerId
+            : undefined
+        }
         selected={selected}
         active={active}
         onPress={onPress}
         trailingAccessory={trailingAccessory}
       />
     ),
-    [selected, active, onPress, trailingAccessory],
+    [selected, active, onPress, trailingAccessory, normalizedServerId, tab.target.kind],
   );
 
   return (

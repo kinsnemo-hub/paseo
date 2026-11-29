@@ -13,8 +13,12 @@ import { allAgentHistoryQueryKey } from "./agent-history-query-key";
   }
 ).__DEV__ = false;
 
-const { fetchAgentHistoryBatch, fetchAgentHistoryPage, collectAgentHistoryHostErrors } =
-  await import("./use-agent-history");
+const {
+  fetchAgentHistoryBatch,
+  fetchAgentHistoryPage,
+  collectAgentHistoryHostErrors,
+  mergeOfflineAgentHistory,
+} = await import("./use-agent-history");
 
 type FetchAgentHistory = DaemonClient["fetchAgentHistory"];
 type FetchAgentHistoryResult = Awaited<ReturnType<FetchAgentHistory>>;
@@ -130,6 +134,35 @@ function historyEntry(input: {
 }
 
 describe("fetchAgentHistoryPage", () => {
+  it("keeps cached sessions for an offline host alongside live results", async () => {
+    const { agents } = await fetchAgentHistoryPage({
+      client: createClient([
+        historyPayload({
+          entries: [
+            historyEntry({
+              id: "same-id",
+              cwd: "/work/paseo",
+              updatedAt: "2026-05-30T00:00:00.000Z",
+              title: "Paseo history",
+            }),
+          ],
+        }),
+      ]),
+      serverId: "srv-offline",
+      cursor: null,
+    });
+    const [cached] = agents;
+    const live = { ...cached, serverId: "srv-online", title: "Live session" };
+    const staleOnline = { ...live, id: "stale-online" };
+    const result = mergeOfflineAgentHistory({
+      live: [live],
+      cached: [cached, staleOnline, cached],
+      offlineServerIds: [cached.serverId],
+      search: "Paseo",
+    });
+    expect(result).toEqual([live, cached]);
+  });
+
   it("builds the all-host query key independent of host order", () => {
     expect(allAgentHistoryQueryKey(["server-b", "server-a"])).toEqual(
       allAgentHistoryQueryKey(["server-a", "server-b"]),

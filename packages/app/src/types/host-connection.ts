@@ -43,6 +43,14 @@ export interface RemoteSshHostConnection {
   daemonPort?: number;
 }
 
+export interface LanDirectHostConnection {
+  id: string;
+  type: "lanDirect";
+  endpoint: string;
+  daemonPublicKeyB64: string;
+  token: string;
+}
+
 export interface RelayHostConnection {
   id: string;
   type: "relay";
@@ -69,7 +77,8 @@ export type HostConnection =
   | DirectSocketHostConnection
   | DirectPipeHostConnection
   | RemoteSshHostConnection
-  | RelayHostConnection;
+  | RelayHostConnection
+  | LanDirectHostConnection;
 
 export type HostLifecycle = Record<string, never>;
 
@@ -154,6 +163,13 @@ function hostConnectionEquals(left: HostConnection, right: HostConnection): bool
   }
   if (left.type === "remoteSsh" && right.type === "remoteSsh") {
     return remoteSshConnectionEquals(left, right);
+  }
+  if (left.type === "lanDirect" && right.type === "lanDirect") {
+    return (
+      left.endpoint === right.endpoint &&
+      left.token === right.token &&
+      left.daemonPublicKeyB64 === right.daemonPublicKeyB64
+    );
   }
   if (left.type === "relay" && right.type === "relay") {
     return (
@@ -508,6 +524,13 @@ const StoredHostConnectionSchema = z.discriminatedUnion("type", [
     daemonPort: z.number().optional(),
   }),
   z.strictObject({
+    type: z.literal("lanDirect"),
+    id: z.string().optional(),
+    endpoint: z.string(),
+    daemonPublicKeyB64: z.string().min(1),
+    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  }),
+  z.strictObject({
     id: z.string().optional(),
     type: z.literal("relay"),
     relayEndpoint: z.string(),
@@ -565,6 +588,9 @@ function normalizeStoredConnection(connection: StoredHostConnection): HostConnec
       return null;
     }
   }
+  if (connection.type === "lanDirect") {
+    return createLanDirectConnection(connection);
+  }
   if (connection.type === "relay") {
     try {
       const relayEndpoint = normalizeHostPort(connection.relayEndpoint);
@@ -587,6 +613,33 @@ function normalizeStoredConnection(connection: StoredHostConnection): HostConnec
   }
 
   return null;
+}
+
+export function createLanDirectConnection(input: {
+  endpoint: string;
+  daemonPublicKeyB64: string;
+  token: string;
+}): LanDirectHostConnection | null {
+  try {
+    const endpoint = normalizeHostPort(input.endpoint);
+    const address = endpoint.split(":")[0];
+    if (!z.ipv4().safeParse(address).success) return null;
+    const [first, second] = address.split(".").map(Number);
+    const privateIp =
+      first === 10 ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168);
+    if (!privateIp) return null;
+    return {
+      id: `lan-direct:${endpoint}`,
+      type: "lanDirect",
+      endpoint,
+      daemonPublicKeyB64: input.daemonPublicKeyB64,
+      token: input.token,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeStoredHostProfile(entry: unknown): HostProfile | null {

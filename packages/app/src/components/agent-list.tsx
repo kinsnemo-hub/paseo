@@ -25,6 +25,7 @@ import { HighlightedText } from "@/components/ui/highlighted-text";
 import { ArchivedBadge } from "@/components/archived-badge";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { findHighlightRanges } from "@/components/ui/highlighted-text-segments";
+import { OfflineHostIndicator } from "@/components/hosts/offline-host-indicator";
 
 interface AgentListProps {
   agents: AggregatedAgent[];
@@ -214,6 +215,7 @@ function SessionRow({
 
   const agentTitle = (
     <View style={styles.agentTitleRow}>
+      <OfflineHostIndicator serverId={agent.serverId} />
       <View style={styles.providerIconWrap}>
         <ProviderIcon size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
       </View>

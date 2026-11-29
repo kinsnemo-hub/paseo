@@ -4,9 +4,12 @@ import type {
   ProviderSelectorProvider,
 } from "@/provider-selection/provider-selection";
 import {
+  buildProviderModelList,
   resolveInitialModelBrowserView,
   resolveModelBrowserAllView,
   groupProfilesByProviderModel,
+  modelLabelWithinGroup,
+  partitionProviderModelRows,
   resolveModelBrowserScrolling,
 } from "./model-browser-view";
 
@@ -37,6 +40,59 @@ function modelRow(
     description: modelId,
   };
 }
+
+describe("model provider groups", () => {
+  it("groups namespaced models by provider and shows children only for expanded groups", () => {
+    const alpha = modelRow("example", "Example", "alpha/vendor/model-a", "Model A");
+    const opencode = modelRow("example", "Example", "beta/model-b", "Model B");
+    const nested = modelRow("example", "Example", "alpha/openai/other", "Other");
+    const plain = modelRow("example", "Example", "grok-4.7", "Grok 4.7");
+    const partition = partitionProviderModelRows([alpha, opencode, nested, plain]);
+
+    expect(buildProviderModelList(partition, new Set(), "example", alpha.modelId)).toEqual([
+      { group: "alpha", count: 2, expanded: false, containsSelection: true },
+      { group: "beta", count: 1, expanded: false, containsSelection: false },
+      plain,
+    ]);
+    expect(buildProviderModelList(partition, new Set(["alpha"]), "example", alpha.modelId)).toEqual([
+      { group: "alpha", count: 2, expanded: true, containsSelection: true },
+      { ...alpha, modelGroup: "alpha" },
+      { ...nested, modelGroup: "alpha" },
+      { group: "beta", count: 1, expanded: false, containsSelection: false },
+      plain,
+    ]);
+  });
+
+  it("keeps a single inferred provider flat and preserves explicitly named groups", () => {
+    const model = modelRow("example", "Example", "alpha/vendor/model-a", "Model A");
+    const plain = modelRow("example", "Example", "default", "Default");
+    expect(partitionProviderModelRows([plain, model])).toEqual({
+      groups: new Map(),
+      ungrouped: [plain, model],
+    });
+    const explicit = { ...model, modelGroup: "Shared" };
+    expect([...partitionProviderModelRows([explicit]).groups]).toEqual([["Shared", [explicit]]]);
+  });
+
+  it("keeps each model ID in its advertised group and preserves ungrouped choices", () => {
+    const alpha = { ...modelRow("dsh", "DSH", "alpha", "Alpha"), modelGroup: "routing-group" };
+    const beta = { ...modelRow("dsh", "DSH", "beta", "Beta"), modelGroup: "routing-group" };
+    const other = { ...modelRow("dsh", "DSH", "other", "Other"), modelGroup: "openai" };
+    const fallback = modelRow("dsh", "DSH", "", "Default");
+    const { groups, ungrouped } = partitionProviderModelRows([alpha, fallback, other, beta]);
+
+    expect([...groups.keys()]).toEqual(["routing-group", "openai"]);
+    expect(groups.get("routing-group")?.map((row) => row.modelId)).toEqual(["alpha", "beta"]);
+    expect(ungrouped).toEqual([fallback]);
+  });
+
+  it("omits the group suffix while keeping other details in the child model label", () => {
+    expect(modelLabelWithinGroup("Grok 4.7 · routing group", "routing-group")).toBe("Grok 4.7");
+    expect(modelLabelWithinGroup("Model A · Example Gateway · example-model", "example-model")).toBe(
+      "Model A · Example Gateway",
+    );
+  });
+});
 
 describe("model browser scrolling", () => {
   it("participates in native compact bottom-sheet scrolling", () => {

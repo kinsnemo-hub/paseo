@@ -578,6 +578,8 @@ export interface AdaptiveModalSheetProps {
   visible: boolean;
   onClose: () => void;
   onDismiss?: () => void;
+  /** Allows a nested page to handle Android Back before the whole sheet closes. */
+  onBack?: () => boolean;
   children: ReactNode;
   /** Sticky footer rendered below the scrollable content. */
   footer?: ReactNode;
@@ -684,6 +686,7 @@ export function AdaptiveModalSheet({
   visible,
   onClose,
   onDismiss,
+  onBack,
   children,
   footer,
   footerContainerStyle,
@@ -720,6 +723,7 @@ export function AdaptiveModalSheet({
     visible,
     isEnabled: isSheet,
     onClose,
+    onBack,
   });
   const [shouldRenderWeb, setShouldRenderWeb] = useState(visible);
   const [isWebClosing, setIsWebClosing] = useState(false);

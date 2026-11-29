@@ -1,5 +1,6 @@
 import { useDisclosureHold } from "@/agent-stream/disclosure";
 import { MessagePreview, MessageSender } from "@/components/user-message";
+import { useTimelineMessageExpanded } from "@/components/user-message/expansion-context";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getAgentAttachmentPillContent } from "@/attachments/attachment-pill-content";
 import { AssistantForkMenu, type AssistantForkTarget } from "@/components/assistant-fork-menu";
@@ -1321,6 +1322,7 @@ export const SpeakMessage = memo(function SpeakMessage({
 });
 
 interface NotificationProps {
+  itemId: string;
   level: "info" | "warning" | "error";
   message: string;
   disableOuterSpacing?: boolean;
@@ -1352,6 +1354,17 @@ const notificationStylesheet = StyleSheet.create((theme) => ({
     alignItems: "flex-start",
     gap: theme.spacing[2],
   },
+  warningHeader: {
+    alignItems: "center",
+  },
+  warningDetails: {
+    paddingLeft: 16 + theme.spacing[2],
+    paddingRight: theme.spacing[3],
+    paddingBottom: theme.spacing[3],
+  },
+  chevronExpanded: {
+    transform: [{ rotate: "90deg" }],
+  },
   iconContainer: {
     flexShrink: 0,
     height: 20,
@@ -1359,6 +1372,7 @@ const notificationStylesheet = StyleSheet.create((theme) => ({
   },
   textContainer: {
     flex: 1,
+    minWidth: 0,
   },
   messageText: {
     color: theme.colors.foreground,
@@ -1368,6 +1382,7 @@ const notificationStylesheet = StyleSheet.create((theme) => ({
 }));
 
 export const Notification = memo(function Notification({
+  itemId,
   level,
   message,
   disableOuterSpacing,
@@ -1403,6 +1418,13 @@ export const Notification = memo(function Notification({
     ],
     [resolvedDisableOuterSpacing, config.bg],
   );
+  if (level === "warning") {
+    return (
+      <View style={containerStyle}>
+        <FoldedWarning itemId={itemId} message={message} />
+      </View>
+    );
+  }
   return (
     <View style={containerStyle}>
       <View style={notificationStylesheet.content}>
@@ -1420,6 +1442,46 @@ export const Notification = memo(function Notification({
     </View>
   );
 });
+
+function FoldedWarning({ itemId, message }: Pick<NotificationProps, "itemId" | "message">) {
+  const { expanded, toggle } = useTimelineMessageExpanded(itemId);
+  const hold = useDisclosureHold();
+  const summary = message.trim().split(/\r?\n/, 1)[0];
+
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={expanded}
+        onPress={() => hold(toggle)}
+        style={[
+          notificationStylesheet.content,
+          notificationStylesheet.row,
+          notificationStylesheet.warningHeader,
+        ]}
+      >
+        <ThemedNotificationWarning size={16} uniProps={warningColorMapping} />
+        <Text
+          style={[notificationStylesheet.messageText, notificationStylesheet.textContainer]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {summary}
+        </Text>
+        <View style={expanded ? notificationStylesheet.chevronExpanded : undefined}>
+          <ThemedChevronRightIcon size={14} uniProps={foregroundMutedColorMapping} />
+        </View>
+      </Pressable>
+      {expanded ? (
+        <View style={notificationStylesheet.warningDetails}>
+          <Text style={notificationStylesheet.messageText} selectable>
+            {message}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+}
 
 interface CompactionMarkerProps {
   status: "loading" | "completed";

@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ko: TranslationResources = {
+  fileShare: en.fileShare,
   pluginCombobox: {
     searching: "검색 중…",
     empty: "결과 없음",
@@ -272,6 +273,8 @@ export const ko: TranslationResources = {
       notFound: "에이전트를 찾을 수 없습니다",
       failedToLoad: "에이전트를 불러오지 못했습니다",
       reconnecting: "다시 연결하는 중",
+      connectionTimedOut: "연결 시간 초과",
+      hostUnreachable: "호스트에 연결할 수 없습니다",
       updating: "메시지 업데이트 중",
       timelineSyncFailed: "에이전트 기록을 새로고침할 수 없습니다.",
       timelineSyncRetrying: "재시도 중…",
@@ -1208,6 +1211,17 @@ export const ko: TranslationResources = {
     },
   },
   sidebar: {
+    hostGroup: {
+      officialRelay: "공식 릴레이 · {{endpoint}}",
+      customRelay: "사용자 지정 릴레이 · {{endpoint}}",
+      withConfiguredRelay: "{{connection}} · 구성됨: {{relay}}",
+      lan: "LAN 직접 연결",
+      directTcp: "직접 연결",
+      directSocket: "로컬 연결",
+      directPipe: "로컬 연결",
+      remoteSsh: "SSH 연결",
+      routed: "다른 호스트를 통해 연결",
+    },
     view: {
       failed: "사이드바 보기를 불러오지 못했습니다.",
       useDefault: "기본 보기 사용",
@@ -2250,7 +2264,22 @@ export const ko: TranslationResources = {
       saveAccessibility: "리뷰 댓글 저장",
     },
   },
+  magpieUsage: {
+    paseoTitle: "Magpie · Paseo 세션",
+    updateForPaseo:
+      "호스트의 Magpie 플러그인을 업데이트하면 Paseo 세션의 사용량을 확인할 수 있습니다.",
+    periods: { today: "오늘", week: "최근 7일", month: "이번 달" },
+    total: "총 토큰",
+    inputOutput: "입력 / 출력",
+    cacheHit: "캐시 적중률",
+    trend: "토큰 사용량",
+    breakdown: "하네스 및 모델별",
+    sorted: "사용량 순",
+    empty: "이 기간에 토큰 사용량이 없습니다.",
+    noLog: "이 호스트에 Magpie 사용량 로그가 없습니다.",
+  },
   providerUsage: {
+    sessionAccountTitle: "세션 계정의 사용 한도",
     checkUsage: "사용량 확인",
     checkUsageHint: "모든 기기에서 {{host}}에 적용",
     off: "{{host}}의 사용량 확인이 꺼져 있습니다.",
@@ -2649,6 +2678,17 @@ export const ko: TranslationResources = {
         description: "프롬프트 사이를 이동하기 위한 개요 표시",
       },
       sidebar: {
+        hostGroup: {
+          officialRelay: "공식 릴레이 · {{endpoint}}",
+          customRelay: "사용자 지정 릴레이 · {{endpoint}}",
+          withConfiguredRelay: "{{connection}} · 구성됨: {{relay}}",
+          lan: "LAN 직접 연결",
+          directTcp: "직접 연결",
+          directSocket: "로컬 연결",
+          directPipe: "로컬 연결",
+          remoteSsh: "SSH 연결",
+          routed: "다른 호스트를 통해 연결",
+        },
         view: {
           title: "사이드바 보기",
           label: "보기",

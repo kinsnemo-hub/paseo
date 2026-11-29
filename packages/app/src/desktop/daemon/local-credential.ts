@@ -12,6 +12,7 @@ function connectionListen(connection: HostConnection): string | null {
     case "remoteSsh":
     case "routed":
     case "relay":
+    case "lanDirect":
       return null;
   }
 }

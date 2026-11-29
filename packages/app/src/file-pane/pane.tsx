@@ -2,7 +2,7 @@ import { usePaneContext } from "@/panels/pane-context";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PluginFile, PluginTab } from "@getpaseo/plugin/client";
 import { Text, View } from "react-native";
-import { Download } from "lucide-react-native";
+import { Download, Send } from "lucide-react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,13 @@ import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useFileHandle, useFileHandleSnapshot } from "@/file-panels/file";
 import { FilePanelLoading } from "@/file-panels/loading";
 import { FilePanelPicker, FilePanelView, useFilePanelChoice, type FilePanel } from "@/file-panels";
-import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
+import {
+  resolveFilePreviewReadTarget,
+  type FilePreviewReadTarget,
+} from "@/file-explorer/preview-target";
 import { useFileDownload } from "@/hooks/use-file-download";
+import { isNative } from "@/constants/platform";
+import { ShareToConversationSheet } from "./share-to-conversation";
 import { useAppActivelyVisible } from "@/hooks/use-app-visible";
 import { usePublishPanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import { useSessionStore } from "@/stores/session-store";
@@ -45,16 +50,6 @@ export function FilePane({
     () => (path ? resolveFilePreviewReadTarget({ path, workspaceRoot: root }) : null),
     [path, root],
   );
-  const downloadFile = useFileDownload({
-    serverId,
-    workspaceId,
-    workspaceRoot: target?.cwd ?? root,
-  });
-  const handleDownload = useCallback(() => {
-    if (target) {
-      downloadFile({ fileName: path.split(/[\\/]/).pop() ?? path, path: target.path });
-    }
-  }, [downloadFile, path, target]);
   const absolutePath = useMemo(
     () => buildAbsoluteExplorerPath({ workspaceRoot: root, entryPath: path }),
     [path, root],
@@ -89,6 +84,17 @@ export function FilePane({
     [location.lineEnd, location.lineStart, path],
   );
 
+  const fileActions =
+    target && snapshot.status === "ready" ? (
+      <FilePreviewActions
+        key={targetKey}
+        serverId={serverId}
+        workspaceId={workspaceId}
+        target={target}
+        size={snapshot.size}
+      />
+    ) : null;
+
   let body;
   if (!connected && target) {
     body = <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
@@ -114,15 +120,14 @@ export function FilePane({
       <>
         <Text style={styles.mutedText}>{t("panels.file.binaryPreviewUnavailable")}</Text>
         <Text style={styles.mutedText}>{formatFileSize(snapshot.size)}</Text>
-        <Button variant="outline" leftIcon={Download} onPress={handleDownload}>
-          {t("workspace.fileActions.download")}
-        </Button>
+        {fileActions}
       </>
     );
   } else {
     return (
       <View style={styles.container} testID="workspace-file-pane">
         <FilePanelPicker choice={choice} />
+        {isNative ? fileActions : null}
         <MountedFilePanel
           key={`${panel.id}:${targetKey}`}
           panel={panel}
@@ -137,6 +142,50 @@ export function FilePane({
   return (
     <View style={styles.container} testID="workspace-file-pane">
       <View style={styles.centerState}>{body}</View>
+    </View>
+  );
+}
+
+function FilePreviewActions({
+  serverId,
+  workspaceId,
+  target,
+  size,
+}: {
+  serverId: string;
+  workspaceId?: string | null;
+  target: FilePreviewReadTarget;
+  size: number;
+}) {
+  const { t } = useTranslation();
+  const downloadFile = useFileDownload({ serverId, workspaceId, workspaceRoot: target.cwd });
+  const fileName = target.path.split(/[\\/]/).pop() ?? target.path;
+  const handleDownload = useCallback(() => {
+    downloadFile({ fileName, path: target.path });
+  }, [downloadFile, fileName, target.path]);
+  const file = useMemo(() => ({ target, fileName, size }), [target, fileName, size]);
+  const [shareOpen, setShareOpen] = useState<boolean | null>(null);
+  const openShare = useCallback(() => setShareOpen(true), []);
+  const closeShare = useCallback(() => setShareOpen(false), []);
+
+  return (
+    <View style={styles.fileActions}>
+      <Button variant="outline" leftIcon={Download} onPress={handleDownload}>
+        {t("workspace.fileActions.download")}
+      </Button>
+      {isNative ? (
+        <Button variant="outline" leftIcon={Send} onPress={openShare}>
+          {t("fileShare.title")}
+        </Button>
+      ) : null}
+      {shareOpen !== null ? (
+        <ShareToConversationSheet
+          visible={shareOpen}
+          sourceServerId={serverId}
+          file={file}
+          onClose={closeShare}
+        />
+      ) : null}
     </View>
   );
 }
@@ -180,6 +229,14 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "center",
     gap: theme.spacing[3],
     padding: theme.spacing[4],
+  },
+  fileActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: theme.spacing[2],
+    paddingVertical: theme.spacing[2],
+    paddingHorizontal: theme.spacing[3],
   },
   errorText: {
     color: theme.colors.destructive,

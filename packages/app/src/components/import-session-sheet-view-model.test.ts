@@ -75,6 +75,17 @@ describe("resolveProvidersToFetch", () => {
     ]);
     expect(providers).toEqual([]);
   });
+
+  it("skips missing and still-probing harnesses while retaining real provider errors", () => {
+    expect(
+      resolveProvidersToFetch(true, [
+        { provider: "musecode", enabled: true, status: "unavailable" },
+        { provider: "claude", status: "loading" },
+        { provider: "codex", status: "ready" },
+        { provider: "deepseek-harness", status: "error" },
+      ]),
+    ).toEqual(["codex", "deepseek-harness"]);
+  });
 });
 
 describe("requiresImportSessionsHostUpgrade", () => {

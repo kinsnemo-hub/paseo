@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatConnectionStatus } from "@/utils/daemons";
 import type { WorkspaceRouteState } from "@/screens/workspace/workspace-route-state";
 import type { Theme } from "@/styles/theme";
+import { useHostRuntimeConnectionFailure } from "@/runtime/host-runtime";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const foregroundMutedColorMapping = (theme: Theme) => ({
@@ -23,6 +24,7 @@ interface WorkspaceRouteStateActions {
 }
 
 export function renderWorkspaceRouteGate(input: {
+  serverId: string;
   state: WorkspaceRouteState;
   actions: WorkspaceRouteStateActions;
 }): React.ReactNode {
@@ -55,6 +57,7 @@ export function renderWorkspaceRouteGate(input: {
     case "unreachable":
       return (
         <WorkspaceUnreachable
+          serverId={input.serverId}
           state={input.state}
           onRetry={input.actions.onRetryHost}
           onManageHost={input.actions.onManageHost}
@@ -204,26 +207,35 @@ function WorkspaceRecoveryInspectionFailed({
 }
 
 function WorkspaceUnreachable({
+  serverId,
   state,
   onRetry,
   onManageHost,
 }: {
+  serverId: string;
   state: Extract<WorkspaceRouteState, { kind: "unreachable" }>;
   onRetry: () => void;
   onManageHost: () => void;
 }) {
   const { t } = useTranslation();
-  const canRetry = state.connectionStatus === "offline" || state.connectionStatus === "error";
+  const connectionFailure = useHostRuntimeConnectionFailure(serverId);
+  const isConnecting =
+    !connectionFailure &&
+    (state.connectionStatus === "connecting" || state.connectionStatus === "idle");
 
   return (
     <View style={styles.emptyState}>
-      {state.connectionStatus === "connecting" || state.connectionStatus === "idle" ? (
+      {isConnecting ? (
         <ThemedLoadingSpinner size="small" uniProps={foregroundMutedColorMapping} />
       ) : null}
       <View style={styles.textStack}>
-        <Text style={styles.title}>{getWorkspaceHostStateTitle(state, t)}</Text>
+        <Text style={styles.title}>
+          {connectionFailure
+            ? t(`agentPanel.states.${connectionFailure}`)
+            : getWorkspaceHostStateTitle(state, t)}
+        </Text>
         <Text style={styles.description}>
-          {state.connectionStatus === "connecting" || state.connectionStatus === "idle"
+          {isConnecting || connectionFailure
             ? state.hostName
             : t("workspace.route.hostStatus", {
                 status: formatConnectionStatus(state.connectionStatus),
@@ -242,7 +254,7 @@ function WorkspaceUnreachable({
           </Tooltip>
         ) : null}
       </View>
-      {canRetry ? (
+      {!isConnecting ? (
         <View style={styles.actions}>
           <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
             {t("common.actions.retry")}

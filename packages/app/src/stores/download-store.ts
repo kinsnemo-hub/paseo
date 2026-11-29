@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { File as FSFile, Paths } from "expo-file-system";
+import { File as FSFile, FileMode, Paths } from "expo-file-system";
 import * as LegacyFileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import type { FileReadSink } from "@getpaseo/client/internal/daemon-client";
 import type { HostProfile } from "@/types/host-connection";
 import { buildDaemonWebSocketUrl } from "@/utils/daemon-endpoints";
 import { isWeb } from "@/constants/platform";
@@ -15,9 +16,10 @@ interface DownloadProgress {
   eta: number;
 }
 
-// The session path holds the file in memory two to three times over (client chunks, the
-// concatenated result, then the Blob or native write). Lift once the client streams chunks to disk.
+// The buffered session path holds the chunks, concatenated bytes, and the browser Blob.
 export const MAX_SESSION_DOWNLOAD_BYTES = 64 * 1024 * 1024;
+
+type StreamFile = (path: string, onChunk: FileReadSink) => Promise<{ size: number }>;
 
 export interface DownloadedBytes {
   bytes: Uint8Array;
@@ -57,6 +59,8 @@ interface DownloadState {
     }>;
     /** Reads the whole file over the session socket; used when no direct HTTP endpoint is active. */
     readFile: (path: string, maxBytes: number) => Promise<{ bytes: Uint8Array; size: number }>;
+    /** Native clients write session chunks directly to the cache file. */
+    readFileTo?: StreamFile;
     saveFile?: typeof saveDownloadedBytes;
     fetchFile?: typeof fetch;
   }) => Promise<void>;
@@ -85,6 +89,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     activeConnectionId,
     requestFileDownloadToken,
     readFile,
+    readFileTo,
     saveFile = saveDownloadedBytes,
     fetchFile = fetch,
   }) => {
@@ -114,6 +119,14 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       if (!downloadTarget) {
         // Relay, SSH, socket and pipe hosts have no HTTP endpoint: read the file over the
         // session socket that is already connected (#543).
+        if (readFileTo) {
+          const savedUri = await saveStreamedFile(resolvedFileName, path, readFileTo, (progress) =>
+            get().updateProgress(id, progress),
+          );
+          get().completeDownload(id);
+          await shareSavedFile(savedUri, tokenResponse.mimeType, resolvedFileName);
+          return;
+        }
         if (
           typeof tokenResponse.size === "number" &&
           tokenResponse.size > MAX_SESSION_DOWNLOAD_BYTES
@@ -380,6 +393,58 @@ async function saveDownloadedBytes({
   return targetFile.uri;
 }
 
+async function saveStreamedFile(
+  fileName: string,
+  path: string,
+  readFileTo: StreamFile,
+  reportProgress: (progress: DownloadProgress) => void,
+): Promise<string> {
+  const file = resolveDownloadTargetFile(fileName);
+  // Create before the first await to reserve the filename for this download.
+  file.create();
+  let bytesWritten = 0;
+  const startedAt = Date.now();
+  let lastProgressAt = 0;
+  try {
+    const handle = file.open(FileMode.WriteOnly);
+    let size: number;
+    try {
+      ({ size } = await readFileTo(path, (chunk, totalBytes) => {
+        handle.writeBytes(chunk);
+        bytesWritten += chunk.byteLength;
+        const now = Date.now();
+        if (totalBytes <= 0 || (bytesWritten < totalBytes && now - lastProgressAt < 150)) {
+          return;
+        }
+        lastProgressAt = now;
+        const elapsed = (now - startedAt) / 1000;
+        const speed = elapsed > 0 ? bytesWritten / elapsed : 0;
+        reportProgress({
+          percent: bytesWritten / totalBytes,
+          bytesWritten,
+          totalBytes,
+          speed,
+          eta: speed > 0 ? (totalBytes - bytesWritten) / speed : 0,
+        });
+      }));
+    } finally {
+      handle.close();
+    }
+    const savedSize = file.size;
+    if (bytesWritten !== size || savedSize !== size) {
+      throw new Error(`File transfer incomplete: expected ${size} bytes, saved ${savedSize}.`);
+    }
+    return file.uri;
+  } catch (error) {
+    try {
+      file.delete();
+    } catch {
+      // Preserve the transfer error if the cache no longer allows deletion.
+    }
+    throw error;
+  }
+}
+
 async function shareSavedFile(
   uri: string,
   mimeType: string | null,
@@ -433,7 +498,7 @@ function resolveDownloadTargetFile(fileName: string): FSFile {
 
 function sanitizeDownloadFileName(fileName: string): string {
   const trimmed = fileName.trim();
-  if (!trimmed) {
+  if (!trimmed || trimmed === "." || trimmed === "..") {
     return "download";
   }
   return trimmed.replace(/[\\/:*?"<>|]+/g, "_");

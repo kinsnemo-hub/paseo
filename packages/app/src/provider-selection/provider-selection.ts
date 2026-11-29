@@ -21,6 +21,7 @@ export interface ProviderSelectionModelRow {
   providerLabel: string;
   modelId: string;
   modelLabel: string;
+  modelGroup?: string;
   description?: string;
   isDefault?: boolean;
 }
@@ -65,6 +66,7 @@ function buildModelRows(
     providerLabel,
     modelId: model.id,
     modelLabel: model.label,
+    modelGroup: typeof model.metadata?.group === "string" ? model.metadata.group.trim() : undefined,
     description: model.description ?? model.id,
     isDefault: model.isDefault,
   }));
@@ -249,7 +251,13 @@ export function matchesModelSearch(
 }
 
 function getModelRowSearchFields(row: ProviderSelectionModelRow): string[] {
-  return [row.modelLabel, row.modelId, row.providerLabel, row.description ?? ""];
+  return [
+    row.modelLabel,
+    row.modelId,
+    row.providerLabel,
+    row.modelGroup ?? "",
+    row.description ?? "",
+  ];
 }
 
 export function scoreModelRow(row: ProviderSelectionModelRow, normalizedQuery: string) {

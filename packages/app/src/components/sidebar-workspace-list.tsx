@@ -112,6 +112,7 @@ import {
   SidebarWorkspaceTrailingActionOverlay,
   SidebarWorkspaceTrailingActionSlot,
 } from "@/components/sidebar/sidebar-workspace-row-content";
+import { SidebarWorkingRowGlow } from "@/components/sidebar/sidebar-working-row-glow";
 import { useOpenKebabMenuVisibility } from "@/components/sidebar/use-open-kebab-menu-visibility";
 import {
   SidebarFilterEmptyState,
@@ -248,6 +249,7 @@ interface ProjectHeaderRowProps {
   displayName: string;
   iconDataUri: string | null;
   statusBucket: SidebarStateBucket | null;
+  hasRunningWorkspace: boolean;
   selected?: boolean;
   chevron: "expand" | "collapse" | null;
   onPress: () => void;
@@ -862,6 +864,7 @@ function ProjectHeaderRow({
   displayName,
   iconDataUri,
   statusBucket,
+  hasRunningWorkspace,
   selected = false,
   chevron,
   onPress,
@@ -940,6 +943,7 @@ function ProjectHeaderRow({
 
   const rowChildren = (
     <>
+      {hasRunningWorkspace && !isArchiving ? <SidebarWorkingRowGlow bucket="running" /> : null}
       <View style={styles.projectRowLeft}>
         <ProjectLeadingVisual
           displayName={displayName}
@@ -1153,6 +1157,9 @@ function WorkspaceRowInner({
               onPress={isEditingTitle ? undefined : handlePress}
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
+              {!isArchiving && !isCreating ? (
+                <SidebarWorkingRowGlow bucket={workspace.statusBucket} />
+              ) : null}
               <SidebarWorkspaceRowContent
                 workspace={workspace}
                 hostBadge={hostBadge}
@@ -1512,6 +1519,7 @@ function ProjectBlock({
   project,
   workspaceEntriesByKey,
   collapsed,
+  hasRunningWorkspace,
   displayName,
   iconDataUri,
   selectionEnabled,
@@ -1540,6 +1548,7 @@ function ProjectBlock({
   project: SidebarProjectEntry;
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   collapsed: boolean;
+  hasRunningWorkspace: boolean;
   displayName: string;
   iconDataUri: string | null;
   selectionEnabled: boolean;
@@ -1804,6 +1813,7 @@ function ProjectBlock({
         displayName={displayName}
         iconDataUri={iconDataUri}
         statusBucket={aggregateStatusBucket}
+        hasRunningWorkspace={hasRunningWorkspace}
         selected={false}
         chevron={rowModel.chevron}
         onPress={handleToggleCollapsed}
@@ -1835,6 +1845,7 @@ function areProjectBlockPropsEqual(previous: ProjectBlockProps, next: ProjectBlo
     previous.project === next.project &&
     projectWorkspaceEntriesEqual(previous, next) &&
     previous.collapsed === next.collapsed &&
+    previous.hasRunningWorkspace === next.hasRunningWorkspace &&
     previous.displayName === next.displayName &&
     previous.iconDataUri === next.iconDataUri &&
     previous.selectionEnabled === next.selectionEnabled &&
@@ -2332,6 +2343,16 @@ function ProjectModeList({
     );
   }, []);
 
+  const runningProjectKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const workspace of workspaceEntriesByKey.values()) {
+      if (workspace.statusBucket === "running" && !workspace.archivingAt) {
+        keys.add(workspace.projectViewKey);
+      }
+    }
+    return keys;
+  }, [workspaceEntriesByKey]);
+
   const renderProjectBlock = useCallback(
     (
       item: SidebarProjectEntry,
@@ -2347,6 +2368,7 @@ function ProjectModeList({
           project={item}
           workspaceEntriesByKey={workspaceEntriesByKey}
           collapsed={collapsedProjectKeys.has(item.viewKey)}
+          hasRunningWorkspace={runningProjectKeys.has(item.viewKey)}
           displayName={item.projectName}
           iconDataUri={projectIconByProjectViewKey.get(item.viewKey) ?? null}
           selectionEnabled={selectionEnabled}
@@ -2391,6 +2413,7 @@ function ProjectModeList({
       onWorkspacePress,
       onToggleProjectCollapsed,
       projectIconByProjectViewKey,
+      runningProjectKeys,
       selectionEnabled,
       shortcutIndexByWorkspaceKey,
       showShortcutBadges,

@@ -625,6 +625,7 @@ export function resolveConfigFromPersisted(
   return {
     ...settings,
     listen: resolveListenAddress(env, cli, persisted),
+    lanDirectListen: persisted.daemon?.lanDirectListen,
     paseoHome,
     desktopManaged: env.PASEO_DESKTOP_MANAGED === "1",
     worktreesRoot: resolveWorktreesRoot(paseoHome, persisted),

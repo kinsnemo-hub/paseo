@@ -16,6 +16,7 @@ import {
 } from "@getpaseo/client/internal/daemon-client";
 import {
   connectionFromListen,
+  createLanDirectConnection,
   createRemoteSshHostConnection,
   forgetUnreadableHost,
   pinRelayProtectedSecurityInProfiles,
@@ -26,6 +27,7 @@ import {
   writeHostRegistry,
   type HostConnection,
   type HostProfile,
+  type LanDirectHostConnection,
   type UnreadableHostEntries,
 } from "@/types/host-connection";
 import { defaultHostAppearance, type HostBadgeDisplay, type HostColor } from "@/hosts/appearance";
@@ -42,7 +44,11 @@ import { ConnectionOfferSchema, type ConnectionOffer } from "@getpaseo/protocol/
 import { HostConfirmations, type HostConfirmationRequest } from "./host-confirmation";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
 import { isWeb } from "@/constants/platform";
-import { connectToDaemon, getConnectionAuthFailureReason } from "@/utils/test-daemon-connection";
+import {
+  buildLanDirectConfig,
+  connectToDaemon,
+  getConnectionAuthFailureReason,
+} from "@/utils/test-daemon-connection";
 import { getOrCreateClientId } from "@/utils/client-id";
 import { z } from "zod";
 import { readValidatedString } from "@/storage/validated-storage";
@@ -56,7 +62,7 @@ import {
   createDesktopDaemonTransportFactory,
 } from "@/desktop/daemon/desktop-daemon-transport";
 import { readDesktopManagedLocalCredential } from "@/desktop/daemon/local-credential";
-import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
+import { CLIENT_CAPS, LAN_DIRECT_CAPABILITY } from "@getpaseo/protocol/client-capabilities";
 import {
   useSessionStore,
   toDaemonServerInfo,
@@ -277,6 +283,9 @@ function toActiveConnection(connection: HostConnection): ActiveConnection {
       endpoint: connection.host,
       display: connection.host,
     };
+  }
+  if (connection.type === "lanDirect") {
+    return { type: "directTcp", endpoint: connection.endpoint, display: "LAN" };
   }
   if (connection.type === "directTcp") {
     return {
@@ -568,9 +577,10 @@ function createDefaultDeps(
   resolveOrigin: (serverId: string) => DaemonClient | null = () => null,
 ): HostRuntimeControllerDeps {
   const browserHostRegistration = getDesktopBrowserHostRegistration();
-  const appCapabilities = browserHostRegistration
-    ? { [CLIENT_CAPS.browserHost]: browserHostRegistration }
-    : {};
+  const appCapabilities = {
+    ...(browserHostRegistration ? { [CLIENT_CAPS.browserHost]: browserHostRegistration } : {}),
+    ...(!isWeb ? { [LAN_DIRECT_CAPABILITY]: true } : {}),
+  };
 
   return {
     createClient: ({ host, connection, clientId, runtimeGeneration }) => {
@@ -633,6 +643,13 @@ function createDefaultDeps(
           }),
         });
       }
+      if (connection.type === "lanDirect") {
+        return new DaemonClient({
+          ...base,
+          ...webSocketConfig,
+          ...buildLanDirectConfig(connection),
+        });
+      }
       return new DaemonClient({
         ...base,
         ...webSocketConfig,
@@ -681,7 +698,11 @@ function createDefaultDeps(
         ...(host.serverId ? { serverId: host.serverId } : {}),
         ...(host.password ? { password: host.password } : {}),
         localCredential: () => readDesktopManagedLocalCredential(connection),
-        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        ...(connection.type === "lanDirect"
+          ? { timeoutMs: 1800 }
+          : timeoutMs !== undefined
+            ? { timeoutMs }
+            : {}),
         capabilities: appCapabilities,
         trace: createPerformanceTrace({ host: host.serverId, connection: connection.id }),
         createPluginClientBundleStore: createHostPluginClientBundleStore,
@@ -839,6 +860,14 @@ export class HostRuntimeController {
     }
     const activeConnectionId = this.snapshot.activeConnectionId;
     const previousActiveConnection = findConnectionById(this.host, activeConnectionId);
+    for (const connection of host.connections) {
+      if (connection.type !== "lanDirect") continue;
+      const previous = findConnectionById(this.host, connection.id);
+      if (previous && !equal(previous, connection)) {
+        this.authRejectedConnectionIds.delete(connection.id);
+        this.connectionLastProbedAt.delete(connection.id);
+      }
+    }
     this.host = host;
     this.trackConnectionFirstSeen();
     const nextActiveConnection = findConnectionById(this.host, activeConnectionId);
@@ -962,7 +991,10 @@ export class HostRuntimeController {
     const activeConnectionId = this.snapshot.activeConnectionId;
     const hasActiveOnlineConnection = isOnline && activeConnectionId !== null;
 
+    const activeLan =
+      isOnline && findConnectionById(this.host, activeConnectionId)?.type === "lanDirect";
     const connectionsToProbe = this.host.connections.filter((connection) => {
+      if (activeLan && connection.id !== activeConnectionId) return false;
       if (this.authRejectedConnectionIds.has(connection.id)) return false;
       const lastProbed = this.connectionLastProbedAt.get(connection.id);
       if (lastProbed == null) {
@@ -976,7 +1008,10 @@ export class HostRuntimeController {
         hasActiveOnlineConnection,
         now,
       );
-      return now - lastProbed >= interval;
+      return (
+        now - lastProbed >=
+        (connection.type === "lanDirect" && !isActiveOnline ? Math.min(interval, 10_000) : interval)
+      );
     });
 
     if (connectionsToProbe.length === 0) {
@@ -1134,6 +1169,13 @@ export class HostRuntimeController {
       }
     };
 
+    // Give a saved LAN path its short connection deadline before opening a new relay socket.
+    const lanFirst =
+      !hasActiveOnlineConnection && connectionsToProbe.some((c) => c.type === "lanDirect");
+    let finishLanProbe: (() => void) | undefined;
+    const lanProbe = new Promise<void>((resolve) => {
+      finishLanProbe = resolve;
+    });
     await new Promise<void>((resolve) => {
       const settleProbe = (): void => {
         remaining -= 1;
@@ -1149,6 +1191,17 @@ export class HostRuntimeController {
           let connectedClient: DaemonClient | null = null;
           let shouldCloseClient = false;
           try {
+            if (lanFirst && connection.type === "relay") {
+              await lanProbe;
+              if (
+                !this.isCurrentProbeRequest(requestVersion) ||
+                (this.snapshot.connectionStatus === "online" &&
+                  findConnectionById(this.host, this.snapshot.activeConnectionId)?.type ===
+                    "lanDirect")
+              ) {
+                return;
+              }
+            }
             const activeClient =
               this.snapshot.activeConnectionId === connection.id ? this.snapshot.client : null;
 
@@ -1203,6 +1256,18 @@ export class HostRuntimeController {
               return;
             }
 
+            if (
+              connection.type === "lanDirect" &&
+              findConnectionById(this.host, this.snapshot.activeConnectionId)?.type === "relay"
+            ) {
+              await this.switchToConnection({
+                connectionId: connection.id,
+                expectedProbeVersion: requestVersion,
+                existingClient: connectedClient,
+              });
+              shouldCloseClient = this.activeClient !== connectedClient;
+              if (!shouldCloseClient) return;
+            }
             const rttMs = await connectedClient.measureLatency({ timeoutMs: 5000 });
             if (!this.isCurrentProbeRequest(requestVersion)) {
               return;
@@ -1218,7 +1283,7 @@ export class HostRuntimeController {
               const authFailure = getConnectionAuthFailureReason(error);
               if (authFailure) {
                 this.authRejectedConnectionIds.add(connection.id);
-                probeAuthFailure = authFailure;
+                if (connection.type !== "lanDirect") probeAuthFailure = authFailure;
               }
               probeByConnectionId.set(connection.id, {
                 status: "unavailable",
@@ -1230,6 +1295,7 @@ export class HostRuntimeController {
             if (connectedClient && shouldCloseClient) {
               await connectedClient.close().catch(() => undefined);
             }
+            if (connection.type === "lanDirect") finishLanProbe?.();
             settleProbe();
           }
         })();
@@ -1503,7 +1569,7 @@ export class HostRuntimeController {
       this.updateSnapshot({
         ...toSnapshotConnectionPatch(this.connectionMachineState, this.connectionEpoch),
         client: null,
-        authFailureReason: authFailure,
+        authFailureReason: connection.type === "lanDirect" ? null : authFailure,
       });
       if (authFailure) {
         const probes = new Map(this.snapshot.probeByConnectionId);
@@ -1541,6 +1607,12 @@ export class HostRuntimeController {
         if (state.status === "connected") this.learnRelaySecurity(client, connection.id);
         // Switch evidence belongs to the socket it was measured against.
         if (state.status !== "connected") this.resetSwitchCandidate();
+        const lanDisconnected = connection.type === "lanDirect" && state.status === "disconnected";
+        if (lanDisconnected) {
+          for (const candidate of this.host.connections) {
+            this.connectionLastProbedAt.delete(candidate.id);
+          }
+        }
         this.applyConnectionEvent({ type: "client_state", state, lastError: client.lastError });
         this.updateSnapshot({
           ...toSnapshotConnectionPatch(this.connectionMachineState, this.connectionEpoch),
@@ -1548,6 +1620,7 @@ export class HostRuntimeController {
           client,
           authFailureReason: null,
         });
+        if (lanDisconnected) void this.runProbeCycleNow();
       });
     } catch (error) {
       await failConnection(error);
@@ -2579,7 +2652,46 @@ export class HostRuntimeStore {
     const serverInfo = snapshot.client.getLastServerInfoMessage();
     if (serverInfo) {
       sessionStore.updateSessionServerInfo(serverId, toDaemonServerInfo(serverInfo));
+      const source = this.hosts
+        .find((host) => host.serverId === serverId)
+        ?.connections.find((connection) => connection.id === snapshot.activeConnectionId);
+      if (
+        !isWeb &&
+        source?.type === "relay" &&
+        snapshot.client.relaySecurityFloor === "protected"
+      ) {
+        const offered = serverInfo.lanDirect;
+        const route =
+          offered && serverInfo.serverId === serverId
+            ? createLanDirectConnection({
+                ...offered,
+                daemonPublicKeyB64: source.daemonPublicKeyB64,
+              })
+            : null;
+        const client = snapshot.client;
+        queueMicrotask(() => {
+          if (this.getClient(serverId) === client) this.saveLanDirectRoute(serverId, route);
+        });
+      }
     }
+  }
+
+  private saveLanDirectRoute(serverId: string, nextRoute: LanDirectHostConnection | null): void {
+    const host = this.hosts.find((entry) => entry.serverId === serverId);
+    if (!host) return;
+    const previous = host.connections.find((connection) => connection.type === "lanDirect") ?? null;
+    if (equal(previous, nextRoute)) return;
+    const connections = host.connections.filter((connection) => connection.type !== "lanDirect");
+    const next = {
+      ...host,
+      connections: nextRoute ? [...connections, nextRoute] : connections,
+      preferredConnectionId:
+        previous?.id && host.preferredConnectionId === previous.id
+          ? (nextRoute?.id ?? connections[0]?.id ?? null)
+          : host.preferredConnectionId,
+    };
+    this.setHostsAndSync(this.hosts.map((entry) => (entry === host ? next : entry)));
+    void this.persistHosts().catch((error) => console.error("Failed to save LAN path", error));
   }
 
   private clearHostReplica(serverId: string): void {

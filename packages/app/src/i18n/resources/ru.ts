@@ -2275,6 +2275,17 @@ export const ru: TranslationResources = {
       saveAccessibility: "Сохранить комментарий к ревью",
     },
   },
+  magpieUsage: {
+    periods: { today: "Сегодня", week: "Последние 7 дней", month: "Этот месяц" },
+    total: "Всего токенов",
+    inputOutput: "Ввод / вывод",
+    cacheHit: "Доля попаданий в кэш",
+    trend: "Расход токенов",
+    breakdown: "По средам и моделям",
+    sorted: "По расходу токенов",
+    empty: "За этот период токены не использовались.",
+    noLog: "На этом хосте нет журнала Magpie.",
+  },
   providerUsage: {
     checkUsage: "Проверять использование",
     checkUsageHint: "Применяется к {{host}} на всех устройствах",

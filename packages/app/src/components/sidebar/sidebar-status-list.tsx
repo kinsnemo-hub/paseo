@@ -53,6 +53,7 @@ import {
   SidebarWorkspaceTrailingActionSlot,
   sidebarWorkspaceRowStyles,
 } from "@/components/sidebar/sidebar-workspace-row-content";
+import { SidebarWorkingRowGlow } from "@/components/sidebar/sidebar-working-row-glow";
 import { useOpenKebabMenuVisibility } from "@/components/sidebar/use-open-kebab-menu-visibility";
 import { getSidebarRowBackdrop } from "@/components/sidebar/sidebar-row-backdrop";
 import { getStatusDotColor } from "@/utils/status-dot-color";
@@ -915,6 +916,7 @@ function StatusWorkspaceRowInnerContent({
               onPress={isEditingTitle ? undefined : handlePress}
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
+              {!isArchiving ? <SidebarWorkingRowGlow bucket={workspace.statusBucket} /> : null}
               <SidebarWorkspaceRowContent
                 workspace={workspace}
                 hostBadge={hostBadge}

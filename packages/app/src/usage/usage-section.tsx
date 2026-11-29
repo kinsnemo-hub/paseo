@@ -10,6 +10,7 @@ import type { UsageDisplay } from "./display";
 import { useUsageSetting } from "./setting";
 import { UsageControls } from "./controls";
 import { UsageList } from "./list";
+import { MagpieUsageContent } from "./magpie-dashboard";
 import type { UsageView } from "./types";
 
 export function UsageSection({
@@ -89,11 +90,13 @@ export function UsageBody({
       {view.refreshFailed ? (
         <Alert size="sm" variant="error" title={t("providerUsage.refreshFailed")} />
       ) : null}
-      {view.reports.length === 0 ? (
-        <UsageMessage text={t("providerUsage.empty")} />
-      ) : (
-        <UsageList serverId={serverId} reports={view.reports} display={display} />
-      )}
+      <MagpieUsageContent key={serverId} serverId={serverId} onRefresh={onRefresh}>
+        {view.reports.length === 0 ? (
+          <UsageMessage text={t("providerUsage.empty")} />
+        ) : (
+          <UsageList serverId={serverId} reports={view.reports} display={display} />
+        )}
+      </MagpieUsageContent>
     </View>
   );
 }

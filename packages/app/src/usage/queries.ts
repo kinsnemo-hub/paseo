@@ -33,6 +33,7 @@ import {
   upsertReport,
 } from "./model";
 import type { UsageReportEntry, UsageView } from "./types";
+import { magpieHistoryQueryKey } from "./magpie-history-query";
 
 // The daemon caches each report for five minutes, so re-reading it is cheap.
 // An explicit refresh passes `forceRefresh` to bypass that cache.
@@ -146,11 +147,14 @@ function supportsUsage(session: SessionState | undefined): boolean {
 }
 
 async function refreshReports(queryClient: QueryClient, serverId: string): Promise<void> {
-  await queryClient.fetchQuery({
-    queryKey: usageReportsQueryKey(serverId),
-    queryFn: () => listReports(queryClient, serverId, true),
-    staleTime: 0,
-  });
+  await Promise.all([
+    queryClient.fetchQuery({
+      queryKey: usageReportsQueryKey(serverId),
+      queryFn: () => listReports(queryClient, serverId, true),
+      staleTime: 0,
+    }),
+    queryClient.invalidateQueries({ queryKey: magpieHistoryQueryKey(serverId) }),
+  ]);
 }
 
 function toQueryState(query: {

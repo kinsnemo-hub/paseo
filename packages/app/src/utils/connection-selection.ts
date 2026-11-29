@@ -31,6 +31,7 @@ export function selectBestConnection(input: SelectBestConnectionInput): string |
 
   let bestConnectionId: string | null = null;
   let bestLatency: number | null = null;
+  let bestIsLan = false;
 
   for (const candidate of candidates) {
     const latencyMs = getAvailableLatency({
@@ -40,7 +41,13 @@ export function selectBestConnection(input: SelectBestConnectionInput): string |
     if (latencyMs === null) {
       continue;
     }
-    if (bestLatency === null || latencyMs < bestLatency) {
+    const isLan = candidate.connection.type === "lanDirect";
+    if (
+      bestLatency === null ||
+      (isLan && !bestIsLan) ||
+      (isLan === bestIsLan && latencyMs < bestLatency)
+    ) {
+      bestIsLan = isLan;
       bestConnectionId = candidate.connectionId;
       bestLatency = latencyMs;
     }

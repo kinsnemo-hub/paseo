@@ -57,6 +57,8 @@ import { useCurrentOverlayLayer } from "@/lib/overlay-root";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import {
   groupProfilesByProviderModel,
+  modelLabelWithinGroup,
+  partitionProviderModelRows,
   resolveInitialModelBrowserView,
   resolveModelBrowserAllView,
   type ModelBrowserView,
@@ -212,6 +214,7 @@ export interface ModelBrowserState {
   showAll: () => void;
   reset: () => void;
   drillDown: (providerId: string, providerLabel: string) => void;
+  openModelGroup: (group: string) => void;
 }
 
 interface ModelBrowserProps {
@@ -243,6 +246,7 @@ interface ModelBrowserContentProps extends Omit<ModelBrowserProps, "state" | "sc
   isSearchFocused: boolean;
   profiles: AgentProfilePicker | null;
   onDrillDown: (providerId: string, providerLabel: string) => void;
+  onOpenModelGroup: (group: string) => void;
   scrolling: "sheet" | "independent";
   searchAllOnFocus: boolean;
   rootBrowseContent?: React.ReactNode;
@@ -349,6 +353,16 @@ export function useModelBrowser({
     [reset],
   );
 
+  const openModelGroup = useCallback(
+    (group: string) => {
+      setView((current) =>
+        current.kind === "provider" ? { ...current, modelGroup: group } : current,
+      );
+      reset();
+    },
+    [reset],
+  );
+
   const handleSearchQueryChange = useCallback((value: string) => {
     setSearchQuery(value);
   }, []);
@@ -369,8 +383,9 @@ export function useModelBrowser({
         },
       };
     }
+    const goBack = view.modelGroup ? () => drillDown(view.providerId, view.providerLabel) : showAll;
     return {
-      title: view.providerLabel,
+      title: view.modelGroup ?? view.providerLabel,
       leading: (
         <ModelProviderGlyph
           provider={view.providerId}
@@ -379,7 +394,7 @@ export function useModelBrowser({
           tone="foreground"
         />
       ),
-      back: singleProviderView ? undefined : { onPress: showAll },
+      back: view.modelGroup || !singleProviderView ? { onPress: goBack } : undefined,
       actions: (
         <ProviderSettingsAction
           serverId={serverId}
@@ -391,7 +406,7 @@ export function useModelBrowser({
         onChange: handleSearchQueryChange,
         onFocus: () => setIsSearchFocused(true),
         onBlur: () => setIsSearchFocused(false),
-        resetKey: `${view.providerId}:${searchResetKey}`,
+        resetKey: `${view.providerId}:${view.modelGroup ?? ""}:${searchResetKey}`,
         placeholder: t("modelSelector.searchPlaceholder"),
         autoFocus: autoFocusSearch,
         testID: "model-search-input",
@@ -399,6 +414,7 @@ export function useModelBrowser({
     };
   }, [
     autoFocusSearch,
+    drillDown,
     handleSearchQueryChange,
     searchResetKey,
     serverId,
@@ -449,6 +465,7 @@ export function useModelBrowser({
     showAll,
     reset,
     drillDown,
+    openModelGroup,
   };
 }
 
@@ -1054,6 +1071,43 @@ function GroupProviderButton({
   );
 }
 
+function ModelGroupButton({
+  group,
+  count,
+  onOpen,
+}: {
+  group: string;
+  count: number;
+  onOpen: (group: string) => void;
+}) {
+  const { t } = useTranslation();
+  const handlePress = useCallback(() => onOpen(group), [group, onOpen]);
+  const trailingSlot = useMemo(
+    () => (
+      <View style={styles.drillDownTrailing}>
+        <Text style={styles.drillDownCount}>
+          {t(count === 1 ? "modelSelector.modelCount" : "modelSelector.modelCountPlural", {
+            count,
+          })}
+        </Text>
+        <ThemedChevronRight size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />
+      </View>
+    ),
+    [count, t],
+  );
+  return (
+    <ModelBrowserRow
+      label={group}
+      leadingSlot={null}
+      tone="drillDown"
+      spacing="provider"
+      trailingSlot={trailingSlot}
+      onPress={handlePress}
+      testID={`model-group-${group}`}
+    />
+  );
+}
+
 function GroupedProviderRows({
   providers,
   serverId,
@@ -1289,6 +1343,7 @@ function ProviderModelBrowserContent({
   onEditProfile,
   profiledLookup,
   showProfilesSection = true,
+  onOpenModelGroup,
   onRetryProvider,
   isRetryingProvider,
   scrolling,
@@ -1307,22 +1362,37 @@ function ProviderModelBrowserContent({
   onEditProfile?: (profileId: string) => void;
   profiledLookup: Map<string, AgentProfilePickerRowModel[]>;
   showProfilesSection?: boolean;
+  onOpenModelGroup: (group: string) => void;
   onRetryProvider?: (provider: AgentProvider) => void;
   isRetryingProvider: boolean;
   scrolling: "sheet" | "independent";
 }) {
   const { t } = useTranslation();
-  const visibleRows = useMemo(
-    () => (provider ? filterAndRankModelRows(getProviderModelRows(provider), normalizedQuery) : []),
-    [normalizedQuery, provider],
+  const { groups, ungrouped } = useMemo(
+    () => partitionProviderModelRows(provider ? getProviderModelRows(provider) : []),
+    [provider],
   );
+  const activeGroup = view.modelGroup;
+  const visibleRows = useMemo(() => {
+    if (activeGroup) {
+      const rows = [];
+      for (const row of filterAndRankModelRows(groups.get(activeGroup) ?? [], normalizedQuery)) {
+        rows.push({ ...row, modelLabel: modelLabelWithinGroup(row.modelLabel, activeGroup) });
+      }
+      return rows;
+    }
+    return normalizedQuery && provider
+      ? filterAndRankModelRows(getProviderModelRows(provider), normalizedQuery)
+      : ungrouped;
+  }, [activeGroup, groups, normalizedQuery, provider, ungrouped]);
+  const showGroups = !activeGroup && !normalizedQuery && groups.size > 0;
   const providerProfileRows = useMemo(
     () => profiles?.rows.filter((row) => row.provider === view.providerId) ?? [],
     [profiles, view.providerId],
   );
   const profileHeader = useMemo(
     () =>
-      normalizedQuery.length === 0 && showProfilesSection && profiles ? (
+      !activeGroup && normalizedQuery.length === 0 && showProfilesSection && profiles ? (
         <AgentProfilesPickerContent
           rows={providerProfileRows}
           onApplyProfile={onApplyProfile}
@@ -1330,6 +1400,7 @@ function ProviderModelBrowserContent({
         />
       ) : undefined,
     [
+      activeGroup,
       normalizedQuery,
       onApplyProfile,
       onEditProfiles,
@@ -1337,6 +1408,25 @@ function ProviderModelBrowserContent({
       providerProfileRows,
       showProfilesSection,
     ],
+  );
+  const header = useMemo(
+    () =>
+      showGroups ? (
+        <View>
+          {profileHeader}
+          {Array.from(groups, ([group, rows]) => (
+            <ModelGroupButton
+              key={group}
+              group={group}
+              count={rows.length}
+              onOpen={onOpenModelGroup}
+            />
+          ))}
+        </View>
+      ) : (
+        profileHeader
+      ),
+    [groups, onOpenModelGroup, profileHeader, showGroups],
   );
 
   if (!provider) return <ModelSearchEmptyState />;
@@ -1361,7 +1451,7 @@ function ProviderModelBrowserContent({
       />
     );
   }
-  if (visibleRows.length === 0) {
+  if (visibleRows.length === 0 && !showGroups) {
     return profileHeader ?? <ModelSearchEmptyState />;
   }
   return (
@@ -1371,7 +1461,7 @@ function ProviderModelBrowserContent({
       selectedProvider={selectedProvider}
       selectedModel={selectedModel}
       onSelect={onSelect}
-      header={profileHeader}
+      header={header}
       scrolling={scrolling}
       profiledLookup={profiledLookup}
       onCreateProfile={onCreateProfile}
@@ -1396,6 +1486,7 @@ function ModelBrowserContent({
   onCreateProfile,
   onEditProfile,
   onDrillDown,
+  onOpenModelGroup,
   onRetryProvider,
   isRetryingProvider = false,
   scrolling,
@@ -1444,6 +1535,7 @@ function ModelBrowserContent({
         onEditProfile={onEditProfile}
         profiledLookup={profiledLookup}
         showProfilesSection={showProfilesSection}
+        onOpenModelGroup={onOpenModelGroup}
         onRetryProvider={onRetryProvider}
         isRetryingProvider={isRetryingProvider}
         scrolling={scrolling}
@@ -1557,6 +1649,7 @@ export function ModelBrowser({
       onCreateProfile={onCreateProfile}
       onEditProfile={onEditProfile}
       onDrillDown={state.drillDown}
+      onOpenModelGroup={state.openModelGroup}
       onRetryProvider={onRetryProvider}
       isRetryingProvider={isRetryingProvider}
       scrolling={scrolling}

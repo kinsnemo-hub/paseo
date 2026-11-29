@@ -726,6 +726,53 @@ class BrowserClientLifecycle {
 }
 
 describe("HostRuntimeController", () => {
+  it("uses the saved LAN path first and opens the relay only when LAN is unavailable", async () => {
+    useHostRuntimeClock();
+    const lan: HostConnection = {
+      id: "lan-direct:10.240.1.17:6768",
+      type: "lanDirect",
+      endpoint: "10.240.1.17:6768",
+      daemonPublicKeyB64: "pk_test",
+      token: "a".repeat(43),
+    };
+    const clients: FakeDaemonClient[] = [];
+    const attempts: string[] = [];
+    const latencies: Record<string, number | Error> = { [lan.id]: 8, [relayPrimary.id]: 24 };
+    const deps = makeDeps(latencies, clients);
+    const probe = deps.connectToDaemon;
+    deps.connectToDaemon = (input) => {
+      attempts.push(input.connection.id);
+      return probe(input);
+    };
+    const controller = new HostRuntimeController({
+      host: makeHost({ connections: [relayPrimary, lan], preferredConnectionId: relayPrimary.id }),
+      deps,
+    });
+
+    try {
+      await controller.start({ autoProbe: false });
+      expect(attempts).toEqual([lan.id]);
+      expect(controller.getSnapshot().activeConnectionId).toBe(lan.id);
+
+      await vi.advanceTimersByTimeAsync(120_000);
+      await controller.runProbeCycleNow();
+      expect(attempts).toEqual([lan.id]);
+
+      latencies[lan.id] = new Error("LAN unreachable");
+      clients[0].setConnectionState({ status: "disconnected", reason: "network changed" });
+      await controller.runProbeCycleNow();
+      expect(controller.getSnapshot().activeConnectionId).toBe(relayPrimary.id);
+      expect(controller.getSnapshot().connectionStatus).toBe("online");
+
+      latencies[lan.id] = 80;
+      await vi.advanceTimersByTimeAsync(10_000);
+      await controller.runProbeCycleNow();
+      expect(controller.getSnapshot().activeConnectionId).toBe(lan.id);
+    } finally {
+      await controller.stop();
+    }
+  });
+
   it("publishes an old host and mounts observations through the client interface", async () => {
     const host = makeHost();
     const client = new FakeDaemonClient();

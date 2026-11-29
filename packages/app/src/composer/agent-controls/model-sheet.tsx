@@ -22,7 +22,10 @@ import { AgentControlTrigger } from "@/composer/agent-controls/control";
 import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
 import { resolveModelTriggerLabels } from "@/composer/agent-controls/layout";
 import { resolveModelSheetOpening } from "@/composer/agent-controls/model-sheet-flow";
-import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+import {
+  getProviderModelRows,
+  type ProviderSelectorProvider,
+} from "@/provider-selection/provider-selection";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative, isWeb } from "@/constants/platform";
 import { readMeasuredWidth } from "@/hooks/use-container-width";
@@ -196,7 +199,10 @@ export function CompactModelSheet({
   const rootHeader = useMemo(
     () => ({
       ...rootBrowser.header,
-      title: t("modelSelector.selectModel"),
+      title:
+        rootBrowser.view.kind === "provider" && rootBrowser.view.modelGroup
+          ? rootBrowser.header.title
+          : t("modelSelector.selectModel"),
       search:
         rootBrowser.header.search && !canSwitchProvider
           ? {
@@ -205,15 +211,24 @@ export function CompactModelSheet({
             }
           : rootBrowser.header.search,
     }),
-    [canSwitchProvider, rootBrowser.header, t],
+    [canSwitchProvider, rootBrowser.header, rootBrowser.view, t],
   );
 
   const open = useCallback(() => {
     Keyboard.dismiss();
-    rootBrowser.showAll();
+    const provider = availableProviders.length === 1 ? availableProviders[0] : undefined;
+    if (
+      !usesBottomSheet &&
+      provider &&
+      getProviderModelRows(provider).some((row) => row.modelGroup)
+    ) {
+      rootBrowser.drillDown(provider.id, provider.label);
+    } else {
+      rootBrowser.showAll();
+    }
     setIsOpen(true);
     onOpen?.();
-  }, [onOpen, rootBrowser]);
+  }, [availableProviders, onOpen, rootBrowser, usesBottomSheet]);
 
   const close = useCallback(() => {
     setIsModelBrowserOpen(false);

@@ -2262,6 +2262,17 @@ export const ja: TranslationResources = {
       saveAccessibility: "レビューコメントを保存",
     },
   },
+  magpieUsage: {
+    periods: { today: "今日", week: "過去7日間", month: "今月" },
+    total: "合計トークン",
+    inputOutput: "入力 / 出力",
+    cacheHit: "キャッシュヒット率",
+    trend: "トークン使用量",
+    breakdown: "ハーネスとモデル別",
+    sorted: "使用量順",
+    empty: "この期間のトークン使用量はありません。",
+    noLog: "このホストに Magpie の使用量ログがありません。",
+  },
   providerUsage: {
     checkUsage: "使用状況を確認",
     checkUsageHint: "すべてのデバイスで {{host}} に適用",

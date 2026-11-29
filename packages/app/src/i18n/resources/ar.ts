@@ -2239,6 +2239,17 @@ export const ar: TranslationResources = {
       saveAccessibility: "حفظ تعليق المراجعة",
     },
   },
+  magpieUsage: {
+    periods: { today: "اليوم", week: "آخر 7 أيام", month: "هذا الشهر" },
+    total: "إجمالي الرموز",
+    inputOutput: "الإدخال / الإخراج",
+    cacheHit: "نسبة إصابة الذاكرة المؤقتة",
+    trend: "استخدام الرموز",
+    breakdown: "حسب الأداة والنموذج",
+    sorted: "حسب استخدام الرموز",
+    empty: "لا يوجد استخدام للرموز في هذه الفترة.",
+    noLog: "لا يوجد سجل استخدام Magpie على هذا المضيف.",
+  },
   providerUsage: {
     checkUsage: "التحقق من الاستخدام",
     checkUsageHint: "ينطبق على {{host}} على جميع الأجهزة",

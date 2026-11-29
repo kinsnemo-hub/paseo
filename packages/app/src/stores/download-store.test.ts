@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultHostAppearance } from "@/hosts/appearance";
 import { i18n } from "@/i18n/i18next";
 import {
@@ -12,6 +12,57 @@ import type {
   HostProfile,
   RelayHostConnection,
 } from "@/types/host-connection";
+
+const { cacheFiles, shareAsync } = vi.hoisted(() => ({
+  cacheFiles: new Map<string, { size: number; closed: boolean }>(),
+  shareAsync: vi.fn(),
+}));
+
+vi.mock("expo-sharing", () => ({ isAvailableAsync: async () => true, shareAsync }));
+
+vi.mock("expo-file-system", () => ({
+  Paths: { cache: "file:///cache" },
+  FileMode: { WriteOnly: "writeOnly" },
+  File: class {
+    readonly uri: string;
+
+    constructor(directory: string, name: string) {
+      this.uri = `${directory}/${name}`;
+    }
+
+    get exists() {
+      return cacheFiles.has(this.uri);
+    }
+
+    get size() {
+      return cacheFiles.get(this.uri)?.size ?? 0;
+    }
+
+    create() {
+      if (this.exists) throw new Error("File already exists");
+      cacheFiles.set(this.uri, { size: 0, closed: false });
+    }
+
+    open() {
+      const file = cacheFiles.get(this.uri);
+      if (!file) throw new Error("File missing");
+      return {
+        writeBytes(bytes: Uint8Array) {
+          if (file.closed) throw new Error("File handle closed");
+          file.size += bytes.byteLength;
+        },
+        close() {
+          file.closed = true;
+        },
+      };
+    }
+
+    delete() {
+      if (!cacheFiles.get(this.uri)?.closed) throw new Error("File handle still open");
+      cacheFiles.delete(this.uri);
+    }
+  },
+}));
 
 const FILE_BYTES = new TextEncoder().encode("relay download payload");
 const FILE_PATH = "reports/données été.bin";
@@ -91,6 +142,9 @@ interface StartInput {
   reader?: ReturnType<typeof createFileReader>;
   saver?: ReturnType<typeof createFileSaver>;
   fetchFile?: typeof fetch;
+  readFileTo?: Parameters<
+    ReturnType<typeof useDownloadStore.getState>["startDownload"]
+  >[0]["readFileTo"];
 }
 
 async function startDownload(input: StartInput): Promise<Download | undefined> {
@@ -108,6 +162,7 @@ async function startDownload(input: StartInput): Promise<Download | undefined> {
     activeConnectionId: input.activeConnectionId,
     requestFileDownloadToken: token.request,
     readFile: reader.read,
+    readFileTo: input.readFileTo,
     saveFile: saver.save,
     fetchFile: input.fetchFile ?? (async () => new Response(FILE_BYTES)),
   });
@@ -118,6 +173,51 @@ async function startDownload(input: StartInput): Promise<Download | undefined> {
 describe("download store transport selection", () => {
   beforeEach(() => {
     useDownloadStore.setState({ downloads: new Map(), activeDownloadId: null });
+    cacheFiles.clear();
+    shareAsync.mockClear();
+  });
+
+  it("writes a session download above 64 MiB to disk chunk by chunk before sharing", async () => {
+    const chunk = new Uint8Array(256 * 1024);
+    const size = 640 * chunk.byteLength;
+    const uri = `file:///cache/${FILE_NAME}`;
+    const reader = createFileReader(async () => {
+      throw new Error("Buffered read was called");
+    });
+    const download = await startDownload({
+      profile: profileWith([relayConnection]),
+      activeConnectionId: relayConnection.id,
+      token: createTokenRequest(size),
+      reader,
+      readFileTo: async (path, onChunk) => {
+        expect(path).toBe(FILE_PATH);
+        onChunk(chunk, size);
+        expect(cacheFiles.get(uri)).toEqual({ size: chunk.byteLength, closed: false });
+        expect(shareAsync).not.toHaveBeenCalled();
+        for (let index = 1; index < 640; index++) onChunk(chunk, size);
+        return { size };
+      },
+    });
+
+    expect(download).toMatchObject({ status: "complete", progress: { percent: 1 } });
+    expect(reader.requested).toEqual([]);
+    expect(cacheFiles.get(uri)).toEqual({ size, closed: true });
+    expect(shareAsync).toHaveBeenCalledWith(uri, expect.objectContaining({ mimeType: MIME_TYPE }));
+  });
+
+  it("closes and deletes the partial cache file when a session download disconnects", async () => {
+    const download = await startDownload({
+      profile: profileWith([relayConnection]),
+      activeConnectionId: relayConnection.id,
+      readFileTo: async (_path, onChunk) => {
+        onChunk(FILE_BYTES, 2 * FILE_BYTES.byteLength);
+        throw new Error("Connection lost");
+      },
+    });
+
+    expect(download).toMatchObject({ status: "error", message: "Connection lost" });
+    expect(cacheFiles.size).toBe(0);
+    expect(shareAsync).not.toHaveBeenCalled();
   });
 
   it("downloads over the session when the active connection is the relay", async () => {

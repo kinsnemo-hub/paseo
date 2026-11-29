@@ -70,7 +70,7 @@ export function estimateStreamItemHeight({
     case "todo_list":
       return 144;
     case "notification":
-      return 88;
+      return item.level === "warning" ? 40 : 88;
     case "compaction":
       return 72;
     default:

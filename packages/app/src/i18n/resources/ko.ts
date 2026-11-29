@@ -2250,6 +2250,17 @@ export const ko: TranslationResources = {
       saveAccessibility: "리뷰 댓글 저장",
     },
   },
+  magpieUsage: {
+    periods: { today: "오늘", week: "최근 7일", month: "이번 달" },
+    total: "총 토큰",
+    inputOutput: "입력 / 출력",
+    cacheHit: "캐시 적중률",
+    trend: "토큰 사용량",
+    breakdown: "하네스 및 모델별",
+    sorted: "사용량 순",
+    empty: "이 기간에 토큰 사용량이 없습니다.",
+    noLog: "이 호스트에 Magpie 사용량 로그가 없습니다.",
+  },
   providerUsage: {
     checkUsage: "사용량 확인",
     checkUsageHint: "모든 기기에서 {{host}}에 적용",

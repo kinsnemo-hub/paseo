@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 import type { AgentProviderDefinition } from "@getpaseo/protocol/provider-manifest";
 import type {
   AgentMode,
@@ -237,10 +238,15 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
   );
   const snapshotModelSelectorProviders = useMemo(
     () =>
-      buildSelectableProviderSelectorProviders(snapshotEntries, {
-        isConnected,
-        selectedProvider: formState.provider || null,
-      }),
+      buildSelectableProviderSelectorProviders(
+        Platform.OS === "android"
+          ? snapshotEntries?.filter((entry) => entry.enabled && entry.status === "ready")
+          : snapshotEntries,
+        {
+          isConnected,
+          selectedProvider: formState.provider || null,
+        },
+      ),
     [snapshotEntries, isConnected, formState.provider],
   );
   const snapshotSelectedEntry = useMemo(

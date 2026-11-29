@@ -605,8 +605,7 @@ type WorkspaceCreatePayload = Extract<
 type FileExplorerPayload = FileExplorerResponse["payload"];
 export type FileExplorerDirectoryPayload = NonNullable<FileExplorerPayload["directory"]>;
 type LegacyFileExplorerFilePayload = NonNullable<FileExplorerPayload["file"]>;
-export interface FileReadResult {
-  bytes: Uint8Array;
+export interface FileReadMetadata {
   mime: string;
   size: number;
   path: string;
@@ -614,6 +613,16 @@ export interface FileReadResult {
   modifiedAt: string;
   revision?: string;
 }
+export interface FileReadResult extends FileReadMetadata {
+  bytes: Uint8Array;
+}
+
+/** Consume the chunk synchronously before the client processes the next frame. */
+export type FileReadSink = (chunk: Uint8Array, totalBytes: number) => void;
+
+type FileReadCompletion = FileReadMetadata & { bytes?: Uint8Array };
+const MAX_LEGACY_STREAM_READ_BYTES = 64 * 1024 * 1024;
+
 export interface FileUploadInput {
   fileName: string;
   mimeType: string;
@@ -1045,6 +1054,7 @@ interface PendingBinaryFileRead {
   cwd: string;
   path: string;
   maxBytes?: number;
+  onChunk?: FileReadSink;
 }
 
 interface BinaryFileTransferState extends PendingBinaryFileRead {
@@ -1056,7 +1066,8 @@ interface BinaryFileTransferState extends PendingBinaryFileRead {
   >["metadata"]["encoding"];
   modifiedAt: string;
   revision?: string;
-  chunks: Uint8Array[];
+  chunks?: Uint8Array[];
+  received: number;
 }
 
 type RpcWaitResult<T> = { kind: "ok"; value: T } | { kind: "error"; error: DaemonRpcError };
@@ -1485,7 +1496,7 @@ export class DaemonClient {
   private readonly terminalStreams = new TerminalStreamRouter();
   private pendingBinaryFileReads = new Map<string, PendingBinaryFileRead>();
   private activeBinaryFileTransfers = new Map<string, BinaryFileTransferState>();
-  private completedBinaryFileReads = new Map<string, FileReadResult>();
+  private completedBinaryFileReads = new Map<string, FileReadCompletion>();
   /** The last catalog's client bundles by plugin id, so later catalogs can leave them out. */
   private pluginClientBundles = new Map<
     string,
@@ -3206,7 +3217,7 @@ export class DaemonClient {
   }
 
   async createProjectDirectory(
-    input: { parentPath: string; name: string },
+    input: { parentPath: string; name: string; folderOnly?: boolean },
     requestId?: string,
   ): Promise<ProjectCreateDirectoryPayload> {
     return this.sendNamespacedCorrelatedSessionRequest<"project.create_directory.response">({
@@ -3215,6 +3226,7 @@ export class DaemonClient {
         type: "project.create_directory.request",
         parentPath: input.parentPath,
         name: input.name,
+        ...(input.folderOnly ? { folderOnly: true } : {}),
       },
     });
   }
@@ -5606,6 +5618,7 @@ export class DaemonClient {
       query: string;
       limit?: number;
       cwd?: string;
+      browse?: boolean;
       includeFiles?: boolean;
       includeDirectories?: boolean;
       matchMode?: "fuzzy" | "suffix";
@@ -5618,6 +5631,7 @@ export class DaemonClient {
         type: "directory_suggestions_request",
         query: options.query,
         cwd: options.cwd,
+        ...(options.browse ? { browse: true } : {}),
         includeFiles: options.includeFiles,
         includeDirectories: options.includeDirectories,
         matchMode: options.matchMode,
@@ -5684,8 +5698,40 @@ export class DaemonClient {
     maxBytes?: number,
     timeout?: number,
   ): Promise<FileReadResult> {
+    const { bytes, ...metadata } = await this.readFileContent({
+      cwd,
+      path,
+      requestId,
+      maxBytes,
+      timeout,
+    });
+    if (!bytes) throw new Error("File content unavailable.");
+    return { ...metadata, bytes };
+  }
+
+  /** Streams file bytes into a synchronous sink without retaining or concatenating the chunks. */
+  async readFileTo(input: {
+    cwd: string;
+    path: string;
+    onChunk: FileReadSink;
+    timeout?: number;
+  }): Promise<FileReadMetadata> {
+    return this.readFileContent(input);
+  }
+
+  private async readFileContent({
+    cwd,
+    path,
+    requestId,
+    maxBytes,
+    timeout,
+    onChunk,
+  }: PendingBinaryFileRead & {
+    requestId?: string;
+    timeout?: number;
+  }): Promise<FileReadCompletion> {
     const resolvedRequestId = this.createRequestId(requestId);
-    this.pendingBinaryFileReads.set(resolvedRequestId, { cwd, path, maxBytes });
+    this.pendingBinaryFileReads.set(resolvedRequestId, { cwd, path, maxBytes, onChunk });
     try {
       const payload = await this.requestFileExplorer(
         cwd,
@@ -5700,17 +5746,27 @@ export class DaemonClient {
         throw new Error(payload.error);
       }
       const binaryResult = this.completedBinaryFileReads.get(resolvedRequestId);
-      if (binaryResult) {
-        this.completedBinaryFileReads.delete(resolvedRequestId);
-        return binaryResult;
-      }
+      if (binaryResult) return binaryResult;
       if (!payload.file) {
         throw new Error("File unavailable.");
       }
-      return legacyExplorerFileToBytes(payload.file);
+      if (onChunk && payload.file.size > MAX_LEGACY_STREAM_READ_BYTES) {
+        throw new Error("This host requires binary file transfers to download large files.");
+      }
+      const result = legacyExplorerFileToBytes(payload.file);
+      if (!onChunk) return result;
+      const { bytes, ...metadata } = result;
+      if (bytes.byteLength !== metadata.size) {
+        throw new Error(
+          `File transfer incomplete: expected ${metadata.size} bytes, received ${bytes.byteLength}.`,
+        );
+      }
+      if (bytes.byteLength > 0) onChunk(bytes, metadata.size);
+      return metadata;
     } finally {
       this.pendingBinaryFileReads.delete(resolvedRequestId);
       this.activeBinaryFileTransfers.delete(resolvedRequestId);
+      this.completedBinaryFileReads.delete(resolvedRequestId);
     }
   }
 
@@ -7725,6 +7781,14 @@ export class DaemonClient {
       if (!pending) {
         return;
       }
+      if (pending.onChunk && this.activeBinaryFileTransfers.has(frame.requestId)) {
+        this.activeBinaryFileTransfers.delete(frame.requestId);
+        this.rejectWaitersForRequestId(
+          frame.requestId,
+          new Error("Duplicate file transfer start."),
+        );
+        return;
+      }
       this.activeBinaryFileTransfers.set(frame.requestId, {
         ...pending,
         mime: frame.metadata.mime,
@@ -7732,7 +7796,8 @@ export class DaemonClient {
         encoding: frame.metadata.encoding,
         modifiedAt: frame.metadata.modifiedAt,
         revision: frame.metadata.revision,
-        chunks: [],
+        chunks: pending.onChunk ? undefined : [],
+        received: 0,
       });
       return;
     }
@@ -7748,7 +7813,23 @@ export class DaemonClient {
       if (transfer.maxBytes && transfer.size > transfer.maxBytes) {
         return;
       }
-      transfer.chunks.push(frame.payload);
+      transfer.received += frame.payload.byteLength;
+      if (!transfer.onChunk) {
+        transfer.chunks?.push(frame.payload);
+        return;
+      }
+      try {
+        if (transfer.received > transfer.size) {
+          throw new Error(`File transfer exceeds the announced ${transfer.size} bytes.`);
+        }
+        transfer.onChunk(frame.payload, transfer.size);
+      } catch (error) {
+        this.activeBinaryFileTransfers.delete(frame.requestId);
+        this.rejectWaitersForRequestId(
+          frame.requestId,
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      }
       return;
     }
 
@@ -7770,7 +7851,7 @@ export class DaemonClient {
       return;
     }
 
-    const received = transfer.chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+    const { received } = transfer;
     if (received !== transfer.size) {
       this.activeBinaryFileTransfers.delete(frame.requestId);
       this.rejectWaitersForRequestId(
@@ -7782,10 +7863,9 @@ export class DaemonClient {
       return;
     }
 
-    const bytes = concatByteChunks(transfer.chunks, transfer.size);
     this.activeBinaryFileTransfers.delete(frame.requestId);
     this.completedBinaryFileReads.set(frame.requestId, {
-      bytes,
+      ...(transfer.chunks ? { bytes: concatByteChunks(transfer.chunks, transfer.size) } : {}),
       mime: transfer.mime,
       size: transfer.size,
       path: transfer.path,

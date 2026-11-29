@@ -16,9 +16,9 @@ export function useAgentUserMessageExpansion(agentId: string): UserMessageExpans
 }
 
 /** Subscribes one message to its own expanded state. */
-export function useUserMessageExpanded(itemId: string) {
+export function useTimelineMessageExpanded(itemId: string) {
   const expansion = useContext(UserMessageExpansionContext);
-  if (!expansion) throw new Error("MessagePreview requires a UserMessageExpansionContext");
+  if (!expansion) throw new Error("Timeline message requires a UserMessageExpansionContext");
   const subscribe = useCallback(
     (listener: () => void) => expansion.subscribe(itemId, listener),
     [expansion, itemId],

@@ -1,3 +1,5 @@
+export const LAN_DIRECT_CAPABILITY = "lan_direct";
+
 export const CLIENT_CAPS = {
   terminalChunkedReplay: "terminal_chunked_replay",
   binaryChunkingV1: "binary_chunking_v1",

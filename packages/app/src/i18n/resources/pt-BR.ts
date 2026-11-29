@@ -2273,6 +2273,17 @@ export const ptBR: TranslationResources = {
       saveAccessibility: "Salvar comentário de revisão",
     },
   },
+  magpieUsage: {
+    periods: { today: "Hoje", week: "Últimos 7 dias", month: "Este mês" },
+    total: "Total de tokens",
+    inputOutput: "Entrada / Saída",
+    cacheHit: "Taxa de acertos no cache",
+    trend: "Uso de tokens",
+    breakdown: "Por harness e modelo",
+    sorted: "Por uso de tokens",
+    empty: "Nenhum token utilizado neste período.",
+    noLog: "Este host não tem um registro do Magpie.",
+  },
   providerUsage: {
     checkUsage: "Consultar uso",
     checkUsageHint: "Aplica-se a {{host}} em todos os dispositivos",

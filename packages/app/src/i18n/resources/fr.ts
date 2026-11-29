@@ -2289,6 +2289,17 @@ export const fr: TranslationResources = {
       saveAccessibility: "Enregistrer le commentaire de revue",
     },
   },
+  magpieUsage: {
+    periods: { today: "Aujourd’hui", week: "7 derniers jours", month: "Ce mois-ci" },
+    total: "Total de jetons",
+    inputOutput: "Entrée / Sortie",
+    cacheHit: "Taux de cache",
+    trend: "Utilisation des jetons",
+    breakdown: "Par outil et modèle",
+    sorted: "Par utilisation",
+    empty: "Aucun jeton utilisé sur cette période.",
+    noLog: "Aucun journal Magpie sur cet hôte.",
+  },
   providerUsage: {
     checkUsage: "Vérifier l’utilisation",
     checkUsageHint: "S’applique à {{host}} sur tous les appareils",

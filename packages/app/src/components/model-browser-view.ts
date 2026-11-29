@@ -7,7 +7,31 @@ import {
 
 export type ModelBrowserView =
   | { kind: "all" }
-  | { kind: "provider"; providerId: string; providerLabel: string };
+  | { kind: "provider"; providerId: string; providerLabel: string; modelGroup?: string };
+
+export function partitionProviderModelRows(rows: ProviderSelectionModelRow[]) {
+  const groups = new Map<string, ProviderSelectionModelRow[]>();
+  const ungrouped: ProviderSelectionModelRow[] = [];
+  for (const row of rows) {
+    if (!row.modelGroup) {
+      ungrouped.push(row);
+      continue;
+    }
+    const group = groups.get(row.modelGroup);
+    if (group) group.push(row);
+    else groups.set(row.modelGroup, [row]);
+  }
+  return { groups, ungrouped };
+}
+
+export function modelLabelWithinGroup(label: string, group: string): string {
+  const separator = label.lastIndexOf(" · ");
+  if (separator < 0) return label;
+  const normalize = (value: string) => value.toLowerCase().replace(/[\s_-]+/g, " ");
+  return normalize(label.slice(separator + 3)) === normalize(group)
+    ? label.slice(0, separator)
+    : label;
+}
 
 export function resolveModelBrowserScrolling({
   isNative,

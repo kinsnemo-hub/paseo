@@ -2216,6 +2216,17 @@ export const zhCN: TranslationResources = {
       saveAccessibility: "保存 review 评论",
     },
   },
+  magpieUsage: {
+    periods: { today: "今天", week: "近 7 天", month: "本月" },
+    total: "总用量",
+    inputOutput: "输入 / 输出",
+    cacheHit: "缓存命中率",
+    trend: "用量趋势",
+    breakdown: "按 Harness 与模型",
+    sorted: "按用量排序",
+    empty: "这个周期暂无 Token 用量。",
+    noLog: "这台主机暂无 Magpie 用量日志。",
+  },
   providerUsage: {
     checkUsage: "检查用量",
     checkUsageHint: "在所有设备上应用于 {{host}}",

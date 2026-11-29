@@ -4072,6 +4072,47 @@ function sendBinaryFile(
   }
 }
 
+test("readFileTo delivers individual chunks before FileEnd and resolves with metadata", async () => {
+  const { mock, client } = await connectFileClient("clsk_file_stream");
+  const onChunk = vi.fn();
+  const result = client.readFileTo({ cwd: "/tmp/project", path: "stream.bin", onChunk });
+  const { requestId, ...request } = JSON.parse(assertStr(mock.sent[0])).message;
+  expect(request).toEqual({
+    type: "file_explorer_request",
+    cwd: "/tmp/project",
+    path: "stream.bin",
+    mode: "file",
+    acceptBinary: true,
+  });
+
+  sendBinaryFile(mock, requestId, 5, ["he", "llo"]);
+  expect(onChunk.mock.calls).toEqual([
+    [new TextEncoder().encode("he"), 5],
+    [new TextEncoder().encode("llo"), 5],
+  ]);
+  mock.triggerMessage(encodeFileTransferFrame({ opcode: FileTransferOpcode.FileEnd, requestId }));
+
+  const metadata = await result;
+  expect(metadata).toMatchObject({ size: 5, path: "stream.bin" });
+  expect(metadata).not.toHaveProperty("bytes");
+});
+
+test("readFileTo rejects on a disk write error without sending more chunks to the sink", async () => {
+  const { mock, client } = await connectFileClient("clsk_file_stream_write_error");
+  const error = new Error("Disk full");
+  const onChunk = vi.fn(() => {
+    throw error;
+  });
+  const result = client.readFileTo({ cwd: "/tmp/project", path: "stream.bin", onChunk });
+  const rejection = expect(result).rejects.toBe(error);
+  const { requestId } = JSON.parse(assertStr(mock.sent[0])).message;
+  sendBinaryFile(mock, requestId, 5, ["he", "llo"]);
+  mock.triggerMessage(encodeFileTransferFrame({ opcode: FileTransferOpcode.FileEnd, requestId }));
+
+  await rejection;
+  expect(onChunk).toHaveBeenCalledTimes(1);
+});
+
 test("readFile with timeout 0 outlives the default request timeout", async () => {
   useHeartbeatClock();
   const { mock, client } = await connectFileClient("clsk_file_no_timeout");

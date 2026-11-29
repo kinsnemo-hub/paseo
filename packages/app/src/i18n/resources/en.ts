@@ -2267,6 +2267,17 @@ export const en = {
       saveAccessibility: "Save review comment",
     },
   },
+  magpieUsage: {
+    periods: { today: "Today", week: "Last 7 days", month: "This month" },
+    total: "Total tokens",
+    inputOutput: "Input / output",
+    cacheHit: "Cache hit rate",
+    trend: "Token usage",
+    breakdown: "By harness and model",
+    sorted: "By token usage",
+    empty: "No token usage in this period.",
+    noLog: "No Magpie usage log on this host.",
+  },
   providerUsage: {
     checkUsage: "Check usage",
     checkUsageHint: "Applies to {{host}} on every device",

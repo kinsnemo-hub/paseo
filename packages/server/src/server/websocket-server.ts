@@ -120,6 +120,7 @@ import {
   type DaemonAuthConfig,
 } from "./auth.js";
 import { resolveSessionAdmission } from "./session-admission-auth.js";
+import { matchesLocalCredential } from "./local-credential.js";
 import {
   WebSocketRuntimeMetricsWindow,
   type WebSocketRuntimeCounters,
@@ -130,7 +131,7 @@ import {
   CLIENT_SHUTDOWN_RPC_REASON,
   normalizeClientRestartRpcReason,
 } from "./lifecycle-reasons.js";
-import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
+import { CLIENT_CAPS, LAN_DIRECT_CAPABILITY } from "@getpaseo/protocol/client-capabilities";
 
 import type { SecurityMode } from "@getpaseo/relay/e2ee";
 import type { BrowserToolsBroker } from "./browser-tools/broker.js";
@@ -151,7 +152,7 @@ import {
 const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 
 export interface ExternalSocketMetadata {
-  transport: "relay" | "hub";
+  transport: "relay" | "hub" | "lan";
   externalSessionKey?: string;
   relayConnectionId?: string;
   /** Negotiated endpoint security for relay-carried sockets. */
@@ -175,7 +176,7 @@ interface PendingConnection {
 
 interface WebSocketConnectionIdentity {
   connectionId: string;
-  transport: "direct" | "relay" | "hub";
+  transport: "direct" | "relay" | "hub" | "lan";
   peer: "loopback" | "local_ipc" | "external";
   browserOrigin: boolean;
   host?: string;
@@ -191,6 +192,9 @@ interface WebSocketConnectionIdentity {
 }
 
 interface WebSocketServerConfig {
+  getLanDirectOffer?: (
+    passwordHash: string | undefined,
+  ) => ServerInfoStatusPayload["lanDirect"] | null;
   allowedOrigins?: Set<string>;
   hostnames?: HostnamesConfig;
   getAllowedOrigins?: () => Set<string>;
@@ -601,6 +605,7 @@ export class VoiceAssistantWebSocketServer {
     return createToolHosts(this.connectedHosts);
   }
   private readonly passwordHash: string | undefined;
+  private readonly getLanDirectOffer: WebSocketServerConfig["getLanDirectOffer"];
   private readonly credentialSource: DaemonAuthConfig | undefined;
   private readonly worktreesRoot: string | undefined;
   private readonly daemonConfigStore: DaemonConfigStore;
@@ -813,6 +818,7 @@ export class VoiceAssistantWebSocketServer {
     this.paseoHome = paseoHome;
     this.connectedHosts = new ConnectedHosts(paseoHome, { serverId, label: getHostName() });
     this.passwordHash = auth?.password;
+    this.getLanDirectOffer = wsConfig.getLanDirectOffer;
     this.daemonConfigStore = daemonConfigStore;
     this.mcpBaseUrl = mcpBaseUrl;
     this.assignOptionalServices({
@@ -1343,7 +1349,15 @@ export class VoiceAssistantWebSocketServer {
 
   private sendHelloResponse(ws: WebSocketLike, session: Session, hello: WSHelloMessage): void {
     // The peer learns our support from this ordinary response before receiving chunks.
-    this.sendToClient(ws, this.createServerInfoMessage(session));
+    const identity = this.socketIdentities.get(ws);
+    const lanDirect =
+      identity?.transport === "relay" &&
+      identity.securityMode === "protected" &&
+      session.getHostSourceId() === "owner" &&
+      hello.capabilities?.[LAN_DIRECT_CAPABILITY] === true
+        ? (this.getLanDirectOffer?.(this.passwordHash) ?? undefined)
+        : undefined;
+    this.sendToClient(ws, this.createServerInfoMessage(session, lanDirect));
     this.chunkedSocket(ws).enabled = hello.capabilities?.[CLIENT_CAPS.binaryChunkingV1] === true;
   }
 
@@ -1935,6 +1949,20 @@ export class VoiceAssistantWebSocketServer {
   ): Promise<boolean> {
     if (pending.admission) return true;
     try {
+      if (pending.identity.transport === "lan") {
+        const token = this.getLanDirectOffer?.(this.passwordHash)?.token;
+        if (
+          !token ||
+          message.auth?.kind !== "localCredential" ||
+          !matchesLocalCredential(token, message.auth.token)
+        ) {
+          this.clearPendingConnection(ws);
+          await this.rejectHello(ws, message, "incorrect_password");
+          return false;
+        }
+        pending.admission = OWNER_SESSION_ADMISSION;
+        return true;
+      }
       const resolved = await resolveSessionAdmission({
         credential: message.auth,
         passwordHash: this.passwordHash,
@@ -2230,6 +2258,7 @@ export class VoiceAssistantWebSocketServer {
         workspaceGithubRepositorySearch: true,
         // COMPAT(projectCreateDirectory): added in v0.1.108, remove gate after 2027-01-15.
         projectCreateDirectory: true,
+        projectBrowseDirectories: true,
         // COMPAT(commitsList): added in v0.1.110, remove gate after 2027-01-16.
         commitsList: true,
         // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
@@ -2278,12 +2307,18 @@ export class VoiceAssistantWebSocketServer {
     };
   }
 
-  private createServerInfoMessage(session: Session): WSOutboundMessage {
+  private createServerInfoMessage(
+    session: Session,
+    lanDirect?: ServerInfoStatusPayload["lanDirect"],
+  ): WSOutboundMessage {
     return {
       type: "session",
       message: {
         type: "status",
-        payload: this.buildServerInfoStatusPayload(session),
+        payload: {
+          ...this.buildServerInfoStatusPayload(session),
+          ...(lanDirect ? { lanDirect } : {}),
+        },
       },
     };
   }

@@ -319,7 +319,9 @@ function resolveWorkspaceArchiveOperations(
 import { WorktreeRequestError, toWorktreeWireError } from "./worktree-errors.js";
 import { parseGitRemoteLocation } from "@getpaseo/protocol/git-remote";
 import {
+  browseProjectDirectories,
   createProjectDirectory,
+  createProjectFolder,
   ProjectDirectoryRequestError,
 } from "./project-directory-service.js";
 import { runGitCommand } from "../utils/run-git-command.js";
@@ -5758,6 +5760,19 @@ export class Session {
     const { query, limit, requestId, cwd, includeFiles, includeDirectories, matchMode } = msg;
 
     try {
+      if (msg.browse) {
+        const directories = await browseProjectDirectories(cwd);
+        this.emit({
+          type: "directory_suggestions_response",
+          payload: {
+            directories,
+            entries: directories.map((path) => ({ path, kind: "directory" })),
+            error: null,
+            requestId,
+          },
+        });
+        return;
+      }
       const workspaceCwd = cwd?.trim();
       const searchesWorkspace = Boolean(workspaceCwd);
       const homeRoot = process.env.HOME ?? homedir();
@@ -7802,6 +7817,20 @@ export class Session {
     request: Extract<SessionInboundMessage, { type: "project.create_directory.request" }>,
   ): Promise<void> {
     try {
+      if (request.folderOnly) {
+        const directoryPath = await createProjectFolder(request);
+        this.emit({
+          type: "project.create_directory.response",
+          payload: {
+            requestId: request.requestId,
+            directoryPath,
+            project: null,
+            error: null,
+            errorCode: null,
+          },
+        });
+        return;
+      }
       const result = await createProjectDirectory(
         { parentPath: request.parentPath, name: request.name },
         {

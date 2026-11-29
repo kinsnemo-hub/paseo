@@ -7,6 +7,8 @@ import {
   resolveInitialModelBrowserView,
   resolveModelBrowserAllView,
   groupProfilesByProviderModel,
+  modelLabelWithinGroup,
+  partitionProviderModelRows,
   resolveModelBrowserScrolling,
 } from "./model-browser-view";
 
@@ -37,6 +39,27 @@ function modelRow(
     description: modelId,
   };
 }
+
+describe("model provider groups", () => {
+  it("keeps each model ID in its advertised group and preserves ungrouped choices", () => {
+    const alpha = { ...modelRow("dsh", "DSH", "alpha", "Alpha"), modelGroup: "routing-group" };
+    const beta = { ...modelRow("dsh", "DSH", "beta", "Beta"), modelGroup: "routing-group" };
+    const other = { ...modelRow("dsh", "DSH", "other", "Other"), modelGroup: "openai" };
+    const fallback = modelRow("dsh", "DSH", "", "Default");
+    const { groups, ungrouped } = partitionProviderModelRows([alpha, fallback, other, beta]);
+
+    expect([...groups.keys()]).toEqual(["routing-group", "openai"]);
+    expect(groups.get("routing-group")?.map((row) => row.modelId)).toEqual(["alpha", "beta"]);
+    expect(ungrouped).toEqual([fallback]);
+  });
+
+  it("omits the group suffix while keeping other details in the child model label", () => {
+    expect(modelLabelWithinGroup("Grok 4.7 · routing group", "routing-group")).toBe("Grok 4.7");
+    expect(modelLabelWithinGroup("Example Model · Example Gateway · example-model", "example-model")).toBe(
+      "Example Model · Example Gateway",
+    );
+  });
+});
 
 describe("model browser scrolling", () => {
   it("participates in native compact bottom-sheet scrolling", () => {

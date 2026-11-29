@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { usageHistoryRpc } from "../shared/history";
+import { paseoUsageHistoryRpc, usageHistoryRpc } from "../shared/history";
 import { createUsageHistoryReader, readUsageHistory } from "./history";
 
 it("builds host-local periods across a month boundary without double-counting cached input", async (test) => {
@@ -76,4 +76,51 @@ it("builds host-local periods across a month boundary without double-counting ca
       period.harnesses.reduce((sum, harness) => sum + harness.input + harness.output, 0),
     );
   }
+});
+
+it("counts Magpie records only after a matching Paseo session was created", async (test) => {
+  const directory = await mkdtemp(join(tmpdir(), "magpie-paseo-history-"));
+  test.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "usage.jsonl");
+  const now = new Date(2026, 10, 28, 15);
+  const start = now.getTime() - 60_000;
+  const rows = [
+    { native_session: "paseo", in: 10 },
+    { native_session: "other", in: 50 },
+    { native_session: null, in: 80 },
+    { session: "paseo", in: 60 },
+    { native_session: "paseo", in: 500, t: new Date(start - 1).toISOString() },
+  ];
+  await writeFile(
+    path,
+    rows
+      .map((row) =>
+        JSON.stringify({
+          t: now.toISOString(),
+          agent: "codex",
+          model: "example",
+          out: 0,
+          cache_read: 0,
+          cache_write: 0,
+          ...row,
+        }),
+      )
+      .join("\n"),
+  );
+
+  const read = (sessions: ReadonlyMap<string, number>) =>
+    readUsageHistory(path, now, (id) => id, sessions);
+  const history = paseoUsageHistoryRpc.output.parse(await read(new Map([["paseo", start]])));
+  assert.equal(history.status, "available");
+  for (const period of Object.values(history.periods)) {
+    assert.deepEqual(
+      period.harnesses.map(({ input }) => input),
+      [10],
+    );
+    assert.equal(
+      period.buckets.reduce((sum, bucket) => sum + (bucket.tokens.codex ?? 0), 0),
+      10,
+    );
+  }
+  assert.deepEqual((await read(new Map())).periods.today.harnesses, []);
 });

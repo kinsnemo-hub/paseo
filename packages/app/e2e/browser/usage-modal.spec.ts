@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Page } from "@playwright/test";
@@ -11,6 +12,7 @@ import { openSettingsSection } from "../support/helpers/settings";
 import { gate } from "../support/helpers/context-window";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import { getServerId } from "../support/helpers/server-id";
+import { connectNewWorkspaceDaemonClient } from "../support/helpers/new-workspace";
 import { seedSidebarFooterPreferences } from "../support/helpers/sidebar-nav-settings";
 import {
   installUsageReportsFixture,
@@ -57,6 +59,7 @@ test.use({
     CODEX_HOME: emptyHome,
     CLAUDE_CONFIG_DIR: emptyHome,
     XDG_DATA_HOME: emptyHome,
+    XDG_CONFIG_HOME: emptyHome,
     PI_CODING_AGENT_DIR: emptyHome,
     COPILOT_TOKEN: "",
     GITHUB_TOKEN: "",
@@ -156,6 +159,79 @@ async function refreshUsageAndWaitForReports(page: Page, usage: UsageReportsFixt
 }
 
 test.describe("usage modal", () => {
+  test("shows provider usage alongside Magpie history on desktop and compact layouts", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const log = path.join(emptyHome, "magpie", "usage.jsonl");
+    await mkdir(path.dirname(log), { recursive: true });
+    await writeFile(
+      log,
+      `${JSON.stringify({
+        t: new Date().toISOString(),
+        agent: "codex",
+        model: "test-model",
+        in: 42,
+        out: 0,
+        cache_read: 0,
+        cache_write: 0,
+      })}\n`,
+    );
+    const client = await connectNewWorkspaceDaemonClient({ ownProjects: false });
+    const { config } = await client.getDaemonConfig();
+    try {
+      await client.patchDaemonConfig({ pluginsEnabled: true });
+      await client.installDirectoryPlugin(
+        path.resolve(__dirname, "../../../../plugins/magpie-usage-source"),
+      );
+      await installUsageReportsFixture(page, {
+        lists: [
+          [weeklyReport("magpie", 12), weeklyReport("antigravity", 31), weeklyReport("codex", 22)],
+        ],
+      });
+
+      const modal = usageModal(page);
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
+        await gotoAppShell(page);
+        if (width === 390) await openCompactSidebar(page);
+        await openUsageFromIcon(page);
+        const subscriptions = modal.getByTestId("usage-subscriptions");
+        const magpie = modal.getByTestId("usage-magpie");
+        const quota = subscriptions.getByTestId("usage-report-antigravity:a").getByText("31% used");
+        await expect(quota).toBeInViewport();
+        await expect(subscriptions.getByTestId("usage-report-codex:a")).toBeVisible();
+        const total = magpie.getByTestId("magpie-usage-total");
+        await expect(total).toHaveText("42");
+        const sections = modal.getByTestId(/^usage-(subscriptions|magpie)$/);
+        await expect(sections.first()).toHaveAttribute("data-testid", "usage-subscriptions");
+        const model = modal.getByText("test-model", { exact: true });
+        await model.scrollIntoViewIfNeeded();
+        await expect(model).toBeInViewport();
+        await expect(modal.getByTestId("usage-report-magpie:a")).toHaveCount(0);
+        if (width === 1440) await closeUsage(page);
+      }
+
+      await rm(log);
+      await refreshAllUsage(page);
+      await expect(modal.getByTestId("magpie-usage-dashboard")).toHaveCount(0);
+      await expect(
+        modal.getByTestId("usage-subscriptions").getByTestId("usage-report-antigravity:a"),
+      ).toBeVisible();
+      await expect(
+        modal.getByTestId("usage-magpie").getByTestId("usage-report-magpie:a"),
+      ).toBeVisible();
+    } finally {
+      try {
+        await client.removePlugin("magpie-usage-source");
+        await client.patchDaemonConfig({ pluginsEnabled: config.pluginsEnabled ?? false });
+      } finally {
+        await client.close();
+        await rm(log, { force: true });
+      }
+    }
+  });
+
   test("opens from the sidebar on the host's reports, with no host named for one host", async ({
     page,
   }) => {

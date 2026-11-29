@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { builtinSidebarNavLabelKey } from "@/sidebar-nav/model";
 import { useUsageDisplay } from "./display";
 import { useHostUsage } from "./queries";
 import { UsageSection } from "./usage-section";
@@ -11,7 +12,7 @@ export function HostUsageSection({ serverId }: { serverId: string }) {
   return (
     <UsageSection
       serverId={serverId}
-      title={t("providerUsage.title")}
+      title={t(builtinSidebarNavLabelKey("usage"))}
       view={view}
       display={display}
       onRefresh={refresh}

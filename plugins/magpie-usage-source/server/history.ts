@@ -75,6 +75,7 @@ export async function readUsageHistory(
   path: string,
   now: Date,
   labelFor: (harness: string) => string,
+  sessionStarts?: ReadonlyMap<string, number>,
 ): Promise<UsageHistoryAvailable> {
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -94,6 +95,10 @@ export async function readUsageHistory(
     ),
   };
   for await (const row of readUsageRecords(path, start, now.getTime())) {
+    if (sessionStarts) {
+      const sessionStart = row.nativeSession ? sessionStarts.get(row.nativeSession) : undefined;
+      if (sessionStart === undefined || row.time < sessionStart) continue;
+    }
     const at = new Date(row.time);
     const localDay = dayKey(at);
     const harnessLabel = labelFor(row.harness);
@@ -117,20 +122,23 @@ export async function readUsageHistory(
 
 export function createUsageHistoryReader(path: string, labelFor: (harness: string) => string) {
   let snapshot: { key: string; data: Promise<UsageHistory> } | undefined;
-  return async (): Promise<UsageHistory> => {
+  return async (sessionStarts?: ReadonlyMap<string, number>): Promise<UsageHistory> => {
     const now = new Date();
     const file = await stat(path).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return null;
       throw error;
     });
     if (!file) return { status: "missing" };
-    const key = `${file.ino}:${file.size}:${file.mtimeMs}:${Math.floor(now.getTime() / 60_000)}`;
+    const sessionsKey = sessionStarts ? JSON.stringify([...sessionStarts].sort()) : "all";
+    const key = `${file.ino}:${file.size}:${file.mtimeMs}:${Math.floor(now.getTime() / 60_000)}:${sessionsKey}`;
     if (snapshot?.key === key) return snapshot.data;
-    const data = readUsageHistory(path, now, labelFor).catch((error: unknown): UsageHistory => {
-      if (snapshot?.data === data) snapshot = undefined;
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" };
-      throw error;
-    });
+    const data = readUsageHistory(path, now, labelFor, sessionStarts).catch(
+      (error: unknown): UsageHistory => {
+        if (snapshot?.data === data) snapshot = undefined;
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" };
+        throw error;
+      },
+    );
     snapshot = { key, data };
     return data;
   };

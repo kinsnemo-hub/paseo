@@ -28,22 +28,32 @@ const period = z.object({
   ),
 });
 
+const historyOutput = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("available"),
+    date: z.string(),
+    timeZone: z.string(),
+    periods: z.object({ today: period, week: period, month: period }),
+  }),
+  z.object({ status: z.literal("missing") }),
+  z.object({ status: z.literal("off") }),
+]);
+
 export const usageHistoryRpc = defineRpc({
   name: "usage.history",
   input: z.object({}),
-  output: z.discriminatedUnion("status", [
-    z.object({
-      status: z.literal("available"),
-      date: z.string(),
-      timeZone: z.string(),
-      periods: z.object({ today: period, week: period, month: period }),
-    }),
-    z.object({ status: z.literal("missing") }),
-    z.object({ status: z.literal("off") }),
-  ]),
+  output: historyOutput,
 });
 
-export type UsageHistory = z.infer<typeof usageHistoryRpc.output>;
+export const paseoUsageHistoryRpc = defineRpc({
+  name: "usage.paseo_history",
+  input: z.object({
+    sessions: z.array(z.object({ id: z.string().min(1), start: z.number().int() })),
+  }),
+  output: historyOutput,
+});
+
+export type UsageHistory = z.infer<typeof historyOutput>;
 export type UsageHistoryAvailable = Extract<UsageHistory, { status: "available" }>;
 export type UsageHistoryPeriod = z.infer<typeof period>;
 export type TokenCounts = z.infer<typeof tokenCounts>;

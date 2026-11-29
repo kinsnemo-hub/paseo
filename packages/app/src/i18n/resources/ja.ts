@@ -2277,6 +2277,9 @@ export const ja: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Paseo セッション",
+    updateForPaseo:
+      "ホストの Magpie プラグインを更新すると、Paseo セッションの使用量を確認できます。",
     periods: { today: "今日", week: "過去7日間", month: "今月" },
     total: "合計トークン",
     inputOutput: "入力 / 出力",
@@ -2288,6 +2291,7 @@ export const ja: TranslationResources = {
     noLog: "このホストに Magpie の使用量ログがありません。",
   },
   providerUsage: {
+    sessionAccountTitle: "セッションで使用したアカウントの利用枠",
     checkUsage: "使用状況を確認",
     checkUsageHint: "すべてのデバイスで {{host}} に適用",
     off: "{{host}} の使用状況確認はオフです。",

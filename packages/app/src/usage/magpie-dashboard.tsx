@@ -1,14 +1,11 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View, type DimensionValue } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Alert } from "@/components/ui/alert";
 import { PressHighlight } from "@/components/ui/press-highlight";
-import { Button } from "@/components/ui/button";
 import { deriveIdentityColorName, identityColor } from "@/styles/identity-colors";
-import { useMagpieHistory } from "./magpie-history-query";
 import {
   usagePeriods,
   type TokenCounts,
@@ -25,49 +22,6 @@ function colorFor(id: string) {
   return identityColor(deriveIdentityColorName(id));
 }
 const percent = (value: number): DimensionValue => `${value * 100}%`;
-
-export function MagpieUsageContent({
-  serverId,
-  onRefresh,
-  children,
-}: {
-  serverId: string;
-  onRefresh: () => void;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { supported, discovering, query } = useMagpieHistory(serverId);
-  if (discovering) return <Text style={styles.muted}>{t("providerUsage.loading")}</Text>;
-  if (!supported || query.data === null) return children;
-  if (query.isError && !query.data) {
-    return (
-      <Alert size="sm" variant="error" title={t("providerUsage.errorTitle")}>
-        <Button variant="outline" onPress={onRefresh}>
-          {t("providerUsage.retry")}
-        </Button>
-      </Alert>
-    );
-  }
-  const data = query.data;
-  if (!data) return <Text style={styles.muted}>{t("providerUsage.loading")}</Text>;
-  if (data.status !== "available") {
-    return (
-      <Text style={styles.muted}>
-        {data.status === "off"
-          ? t("providerUsage.off", { host: "Magpie" })
-          : t("magpieUsage.noLog")}
-      </Text>
-    );
-  }
-  return (
-    <>
-      {query.isError ? (
-        <Alert size="sm" variant="error" title={t("providerUsage.refreshFailed")} />
-      ) : null}
-      <MagpieDashboard history={data} />
-    </>
-  );
-}
 
 function formatBucket(label: string, locale: string | undefined) {
   if (!label.includes("-")) return label;
@@ -141,7 +95,7 @@ export function MagpieDashboard({ history }: { history: UsageHistoryAvailable })
           }))}
         />
         <Text style={styles.muted}>
-          Magpie · {dateLabel} · {timeZone}
+          {dateLabel} · {timeZone}
         </Text>
       </View>
       <View style={styles.metrics}>

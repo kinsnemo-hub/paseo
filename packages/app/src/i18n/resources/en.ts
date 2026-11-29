@@ -2303,6 +2303,8 @@ export const en = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Paseo sessions",
+    updateForPaseo: "Update the host’s Magpie plugin to see usage from Paseo sessions.",
     periods: { today: "Today", week: "Last 7 days", month: "This month" },
     total: "Total tokens",
     inputOutput: "Input / output",
@@ -2336,6 +2338,7 @@ export const en = {
     loginRejected: "Login rejected (HTTP {{status}}). {{remedy}}",
     loginExpired: "Login expired {{relativeTime}}. {{remedy}}",
     title: "Plan usage",
+    sessionAccountTitle: "Session account quotas",
     refresh: "Refresh",
     reorderCard: "Reorder {{source}}",
     showCard: "Show {{source}}",

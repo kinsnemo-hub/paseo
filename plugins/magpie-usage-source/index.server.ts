@@ -6,7 +6,7 @@ import type { PluginServerContext, UsageReport } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { createUsageHistoryReader } from "./server/history";
 import { readUsageRecords } from "./server/records";
-import { usageHistoryRpc } from "./shared/history";
+import { paseoUsageHistoryRpc, usageHistoryRpc } from "./shared/history";
 
 const inputSchema = z.object({ harness: z.string().min(1) });
 const logPath = join(
@@ -26,6 +26,7 @@ const harnessLabels: Readonly<Record<string, string>> = {
 };
 const labelForHarness = (id: string) => (Object.hasOwn(harnessLabels, id) ? harnessLabels[id] : id);
 const readHistory = createUsageHistoryReader(logPath, labelForHarness);
+const readPaseoHistory = createUsageHistoryReader(logPath, labelForHarness);
 
 interface Counts {
   input: number;
@@ -153,6 +154,15 @@ export default function contribute(server: PluginServerContext) {
     const { config } = await paseo.config.get();
     if (config.usage?.enabled === false) return { status: "off" };
     return readHistory();
+  });
+  server.handle(paseoUsageHistoryRpc, async ({ sessions }, { paseo }) => {
+    const { config } = await paseo.config.get();
+    if (config.usage?.enabled === false) return { status: "off" };
+    const sessionStarts = new Map<string, number>();
+    for (const { id, start } of sessions) {
+      sessionStarts.set(id, Math.min(sessionStarts.get(id) ?? start, start));
+    }
+    return readPaseoHistory(sessionStarts);
   });
   server.registerUsageSource({
     id: "magpie",

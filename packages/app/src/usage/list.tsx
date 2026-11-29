@@ -58,7 +58,9 @@ export function UsageList({
       onDragEnd={handleDragEnd}
       extraData={display}
       scrollEnabled={false}
+      removeClippedSubviews={false}
       useDragHandle
+      style={isNative ? styles.nativeList : undefined}
       containerStyle={styles.list}
       testID="usage-list"
     />
@@ -127,6 +129,10 @@ function UsageListCard({
 }
 
 const styles = StyleSheet.create((theme) => ({
+  nativeList: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   // Each card carries the gap below it, so a native drag moves it with its slot; the list
   // takes the last one back.
   list: {

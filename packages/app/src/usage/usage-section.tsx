@@ -10,8 +10,11 @@ import type { UsageDisplay } from "./display";
 import { useUsageSetting } from "./setting";
 import { UsageControls } from "./controls";
 import { UsageList } from "./list";
-import { MagpieUsageContent } from "./magpie-dashboard";
+import { MagpieDashboard } from "./magpie-dashboard";
+import { useMagpieHistory } from "./magpie-history-query";
+import { scopeUsageToPaseo } from "./paseo-usage-scope";
 import type { UsageView } from "./types";
+import type { UsageHistory } from "../../../../plugins/magpie-usage-source/shared/history";
 
 export function UsageSection({
   serverId,
@@ -86,19 +89,126 @@ export function UsageBody({
   }
 
   return (
+    <UsageReports
+      key={serverId}
+      serverId={serverId}
+      view={view}
+      display={display}
+      onRefresh={onRefresh}
+    />
+  );
+}
+
+function UsageReports({
+  serverId,
+  view,
+  display,
+  onRefresh,
+}: {
+  serverId: string;
+  view: Extract<UsageView, { kind: "ready" }>;
+  display: UsageDisplay;
+  onRefresh: () => void;
+}) {
+  const { t } = useTranslation();
+  const subscriptionReports = useMemo(
+    () => view.reports.filter((report) => report.sourceId !== "magpie"),
+    [view.reports],
+  );
+  const magpieReports = useMemo(
+    () => (scopeUsageToPaseo ? [] : view.reports.filter((report) => report.sourceId === "magpie")),
+    [view.reports],
+  );
+  return (
     <View style={styles.reports}>
       {view.refreshFailed ? (
         <Alert size="sm" variant="error" title={t("providerUsage.refreshFailed")} />
       ) : null}
-      <MagpieUsageContent key={serverId} serverId={serverId} onRefresh={onRefresh}>
-        {view.reports.length === 0 ? (
-          <UsageMessage text={t("providerUsage.empty")} />
-        ) : (
-          <UsageList serverId={serverId} reports={view.reports} display={display} />
-        )}
-      </MagpieUsageContent>
+      {subscriptionReports.length > 0 ? (
+        <SettingsSection
+          title={t(scopeUsageToPaseo ? "providerUsage.sessionAccountTitle" : "providerUsage.title")}
+          testID="usage-subscriptions"
+          flush
+        >
+          <UsageList serverId={serverId} reports={subscriptionReports} display={display} />
+        </SettingsSection>
+      ) : null}
+      <MagpieUsageSection
+        serverId={serverId}
+        display={display}
+        legacyReports={magpieReports}
+        hasSubscriptions={subscriptionReports.length > 0}
+        onRefresh={onRefresh}
+      />
     </View>
   );
+}
+
+function MagpieUsageSection({
+  serverId,
+  display,
+  legacyReports,
+  hasSubscriptions,
+  onRefresh,
+}: {
+  serverId: string;
+  display: UsageDisplay;
+  legacyReports: Extract<UsageView, { kind: "ready" }>["reports"];
+  hasSubscriptions: boolean;
+  onRefresh: () => void;
+}) {
+  const { t } = useTranslation();
+  const { supported, discovering, query } = useMagpieHistory(serverId);
+  const history = supported ? query.data : undefined;
+  const historyFailed = supported && query.isError;
+  let content: React.ReactNode;
+  if (history?.status === "available") {
+    content = <MagpieDashboard history={history} />;
+  } else if (scopeUsageToPaseo && history === null) {
+    content = <UsageMessage text={t("magpieUsage.updateForPaseo")} />;
+  } else if (legacyReports.length > 0) {
+    content = <UsageList serverId={serverId} reports={legacyReports} display={display} />;
+  }
+
+  if (content) {
+    return (
+      <SettingsSection
+        title={scopeUsageToPaseo ? t("magpieUsage.paseoTitle") : "Magpie"}
+        testID="usage-magpie"
+        flush
+      >
+        {historyFailed ? (
+          <Alert size="sm" variant="error" title={t("providerUsage.refreshFailed")} />
+        ) : null}
+        {content}
+      </SettingsSection>
+    );
+  }
+  if (historyFailed) {
+    return (
+      <Alert size="sm" variant="error" title={t("providerUsage.errorTitle")}>
+        <Button variant="outline" onPress={onRefresh}>
+          {t("providerUsage.retry")}
+        </Button>
+      </Alert>
+    );
+  }
+  if (hasSubscriptions) return null;
+  return <EmptyUsageReports loading={discovering || query.isFetching} status={history?.status} />;
+}
+
+function EmptyUsageReports({
+  loading,
+  status,
+}: {
+  loading: boolean;
+  status?: UsageHistory["status"];
+}) {
+  const { t } = useTranslation();
+  if (loading) return <UsageMessage text={t("providerUsage.loading")} />;
+  if (status === "missing") return <UsageMessage text={t("magpieUsage.noLog")} />;
+  if (status === "off") return <UsageMessage text={t("providerUsage.off", { host: "Magpie" })} />;
+  return <UsageMessage text={t("providerUsage.empty")} />;
 }
 
 export function UsageMessage({ text }: { text: string }) {

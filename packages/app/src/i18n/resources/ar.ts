@@ -2254,6 +2254,8 @@ export const ar: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · جلسات Paseo",
+    updateForPaseo: "حدّث ملحق Magpie على المضيف لعرض استخدام جلسات Paseo.",
     periods: { today: "اليوم", week: "آخر 7 أيام", month: "هذا الشهر" },
     total: "إجمالي الرموز",
     inputOutput: "الإدخال / الإخراج",
@@ -2265,6 +2267,7 @@ export const ar: TranslationResources = {
     noLog: "لا يوجد سجل استخدام Magpie على هذا المضيف.",
   },
   providerUsage: {
+    sessionAccountTitle: "حصص حسابات الجلسات",
     checkUsage: "التحقق من الاستخدام",
     checkUsageHint: "ينطبق على {{host}} على جميع الأجهزة",
     off: "التحقق من الاستخدام متوقف على {{host}}.",

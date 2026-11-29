@@ -3,11 +3,13 @@ import { usePluginList } from "@/plugins/plugin-list";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import {
   MAGPIE_USAGE_PLUGIN_ID,
+  paseoUsageHistoryRpc,
   usageHistoryRpc,
 } from "../../../../plugins/magpie-usage-source/shared/history";
+import { listPaseoUsageAgents, scopeUsageToPaseo } from "./paseo-usage-scope";
 
 export const magpieHistoryQueryKey = (serverId: string) =>
-  ["usage", serverId, "magpie-history"] as const;
+  ["usage", serverId, scopeUsageToPaseo ? "paseo-magpie-history" : "magpie-history"] as const;
 
 export function useMagpieHistory(serverId: string) {
   const client = useHostRuntimeClient(serverId);
@@ -22,18 +24,26 @@ export function useMagpieHistory(serverId: string) {
     enabled: Boolean(client && supported),
     dataShape: "value",
     staleTimeMs: 60_000,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!client) throw new Error("Magpie usage host is disconnected");
+      const rpc = scopeUsageToPaseo ? paseoUsageHistoryRpc : usageHistoryRpc;
       try {
-        return usageHistoryRpc.output.parse(
-          await client.invokePluginRpc(MAGPIE_USAGE_PLUGIN_ID, usageHistoryRpc.name, {}),
+        const sessions = scopeUsageToPaseo
+          ? (await listPaseoUsageAgents(client, signal)).flatMap((agent) => {
+              const id = agent.persistence?.sessionId;
+              const start = Date.parse(agent.createdAt);
+              return id && Number.isFinite(start) ? [{ id, start }] : [];
+            })
+          : undefined;
+        return rpc.output.parse(
+          await client.invokePluginRpc(
+            MAGPIE_USAGE_PLUGIN_ID,
+            rpc.name,
+            sessions ? { sessions } : {},
+          ),
         );
       } catch (error) {
-        // Older installations can still serve their original usage cards.
-        if (
-          error instanceof Error &&
-          error.message.includes(`Unknown RPC method: ${usageHistoryRpc.name}`)
-        )
+        if (error instanceof Error && error.message.includes(`Unknown RPC method: ${rpc.name}`))
           return null;
         throw error;
       }

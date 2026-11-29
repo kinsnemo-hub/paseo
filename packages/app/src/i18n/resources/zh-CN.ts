@@ -2252,6 +2252,8 @@ export const zhCN: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Paseo 会话用量",
+    updateForPaseo: "更新主机的 Magpie 插件后即可查看 Paseo 会话用量。",
     periods: { today: "今天", week: "近 7 天", month: "本月" },
     total: "总用量",
     inputOutput: "输入 / 输出",
@@ -2285,6 +2287,7 @@ export const zhCN: TranslationResources = {
     loginRejected: "登录被拒绝（HTTP {{status}}）。{{remedy}}",
     loginExpired: "登录已于{{relativeTime}}过期。{{remedy}}",
     title: "套餐用量",
+    sessionAccountTitle: "会话账户的订阅额度",
     refresh: "刷新",
     reorderCard: "重新排序 {{source}}",
     showCard: "显示 {{source}}",

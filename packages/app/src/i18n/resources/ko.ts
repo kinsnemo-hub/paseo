@@ -2265,6 +2265,9 @@ export const ko: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Paseo 세션",
+    updateForPaseo:
+      "호스트의 Magpie 플러그인을 업데이트하면 Paseo 세션의 사용량을 확인할 수 있습니다.",
     periods: { today: "오늘", week: "최근 7일", month: "이번 달" },
     total: "총 토큰",
     inputOutput: "입력 / 출력",
@@ -2276,6 +2279,7 @@ export const ko: TranslationResources = {
     noLog: "이 호스트에 Magpie 사용량 로그가 없습니다.",
   },
   providerUsage: {
+    sessionAccountTitle: "세션 계정의 사용 한도",
     checkUsage: "사용량 확인",
     checkUsageHint: "모든 기기에서 {{host}}에 적용",
     off: "{{host}}의 사용량 확인이 꺼져 있습니다.",

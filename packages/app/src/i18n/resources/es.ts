@@ -2303,6 +2303,9 @@ export const es: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Sesiones de Paseo",
+    updateForPaseo:
+      "Actualiza el complemento Magpie del host para ver el uso de las sesiones de Paseo.",
     periods: { today: "Hoy", week: "Últimos 7 días", month: "Este mes" },
     total: "Total de tokens",
     inputOutput: "Entrada / Salida",
@@ -2314,6 +2317,7 @@ export const es: TranslationResources = {
     noLog: "No hay registro de Magpie en este host.",
   },
   providerUsage: {
+    sessionAccountTitle: "Cuotas de las cuentas de sesión",
     checkUsage: "Consultar uso",
     checkUsageHint: "Se aplica a {{host}} en todos los dispositivos",
     off: "El uso está desactivado en {{host}}.",

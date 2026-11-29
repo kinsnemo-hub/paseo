@@ -2290,6 +2290,8 @@ export const ru: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Сеансы Paseo",
+    updateForPaseo: "Обновите плагин Magpie на хосте, чтобы увидеть расход за сеансы Paseo.",
     periods: { today: "Сегодня", week: "Последние 7 дней", month: "Этот месяц" },
     total: "Всего токенов",
     inputOutput: "Ввод / вывод",
@@ -2301,6 +2303,7 @@ export const ru: TranslationResources = {
     noLog: "На этом хосте нет журнала Magpie.",
   },
   providerUsage: {
+    sessionAccountTitle: "Квоты аккаунтов сеансов",
     checkUsage: "Проверять использование",
     checkUsageHint: "Применяется к {{host}} на всех устройствах",
     off: "Проверка использования отключена на {{host}}.",

@@ -2304,6 +2304,9 @@ export const fr: TranslationResources = {
     },
   },
   magpieUsage: {
+    paseoTitle: "Magpie · Sessions Paseo",
+    updateForPaseo:
+      "Mettez à jour le module Magpie de l’hôte pour voir l’utilisation des sessions Paseo.",
     periods: { today: "Aujourd’hui", week: "7 derniers jours", month: "Ce mois-ci" },
     total: "Total de jetons",
     inputOutput: "Entrée / Sortie",
@@ -2315,6 +2318,7 @@ export const fr: TranslationResources = {
     noLog: "Aucun journal Magpie sur cet hôte.",
   },
   providerUsage: {
+    sessionAccountTitle: "Quotas des comptes de session",
     checkUsage: "Vérifier l’utilisation",
     checkUsageHint: "S’applique à {{host}} sur tous les appareils",
     off: "L’utilisation est désactivée sur {{host}}.",

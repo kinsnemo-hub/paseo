@@ -8,6 +8,7 @@ const rowSchema = z.object({
   model: z.string().trim().min(1),
   provider: z.string().trim().optional(),
   source: z.string().optional(),
+  native_session: z.string().nullish(),
   in: z.unknown(),
   out: z.unknown(),
   cache_read: z.unknown(),
@@ -23,6 +24,7 @@ export interface UsageRecord {
   harness: string;
   model: string;
   provider: string;
+  nativeSession: string | null;
   input: number;
   output: number;
   read: number;
@@ -61,6 +63,7 @@ export async function* readUsageRecords(
         harness,
         model: row.model,
         provider: row.provider ?? "",
+        nativeSession: row.native_session || null,
         input,
         output,
         read,

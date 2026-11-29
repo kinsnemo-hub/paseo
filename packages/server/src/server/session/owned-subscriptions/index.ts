@@ -419,6 +419,13 @@ export class SessionDelivery {
     return owner?.active === true && owner.source === source;
   }
 
+  authorizeServerInfoUpdate(socket: object, message: SessionOutboundMessage): void {
+    const source = this.sources.get(socket);
+    if (source?.active && message.type === "status" && message.payload.status === "server_info") {
+      this.proofs.set(message, { source, active: true });
+    }
+  }
+
   permits(socket: object, message: SessionOutboundMessage): boolean {
     const source = this.sources.get(socket);
     if (!source?.active) return false;

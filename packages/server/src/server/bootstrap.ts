@@ -422,6 +422,7 @@ export type DaemonLifecycleIntent =
 export interface PaseoDaemonConfig {
   listen: string;
   lanDirectListen?: string;
+  lanDirectInterface?: string;
   paseoHome: string;
   daemonVersion?: string;
   desktopManaged?: boolean;
@@ -1896,7 +1897,7 @@ export async function createPaseoDaemon(
               {
                 getAllowedOrigins: () => allowedOrigins,
                 getLanDirectOffer: (passwordHash) =>
-                  lanDirect
+                  lanDirect?.endpoint
                     ? {
                         endpoint: lanDirect.endpoint,
                         token: createHmac(
@@ -1982,6 +1983,8 @@ export async function createPaseoDaemon(
             if (config.lanDirectListen) {
               lanDirect = await startLanDirectServer({
                 listen: config.lanDirectListen,
+                interfaceName: config.lanDirectInterface,
+                onEndpointChanged: () => wsServer?.broadcastLanDirectUpdate(),
                 logger,
                 attach: (socket) =>
                   admitSecuredRelaySocket(

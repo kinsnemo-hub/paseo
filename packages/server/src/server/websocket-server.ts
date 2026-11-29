@@ -1347,17 +1347,20 @@ export class VoiceAssistantWebSocketServer {
     return { sockets: writableSockets, payload, bytes: outboundFrameByteLength(payload) };
   }
 
+  private readonly lanDirectOfferSockets = new WeakSet<WebSocketLike>();
+
   private sendHelloResponse(ws: WebSocketLike, session: Session, hello: WSHelloMessage): void {
     // The peer learns our support from this ordinary response before receiving chunks.
     const identity = this.socketIdentities.get(ws);
-    const lanDirect =
+    if (
       identity?.transport === "relay" &&
       identity.securityMode === "protected" &&
       session.getHostSourceId() === "owner" &&
       hello.capabilities?.[LAN_DIRECT_CAPABILITY] === true
-        ? (this.getLanDirectOffer?.(this.passwordHash) ?? undefined)
-        : undefined;
-    this.sendToClient(ws, this.createServerInfoMessage(session, lanDirect));
+    ) {
+      this.lanDirectOfferSockets.add(ws);
+    }
+    this.sendToClient(ws, this.createServerInfoMessage(session, this.lanDirectOfferFor(ws)));
     this.chunkedSocket(ws).enabled = hello.capabilities?.[CLIENT_CAPS.binaryChunkingV1] === true;
   }
 
@@ -2307,10 +2310,25 @@ export class VoiceAssistantWebSocketServer {
     };
   }
 
+  private lanDirectOfferFor(ws: WebSocketLike): ServerInfoStatusPayload["lanDirect"] {
+    if (!this.lanDirectOfferSockets.has(ws)) return undefined;
+    return this.getLanDirectOffer?.(this.passwordHash) ?? undefined;
+  }
+
+  broadcastLanDirectUpdate(): void {
+    for (const [socket, { session }] of this.sessions) {
+      if (!this.lanDirectOfferSockets.has(socket) || session.getHostSourceId() !== "owner")
+        continue;
+      const message = this.createServerInfoMessage(session, this.lanDirectOfferFor(socket));
+      session.delivery.authorizeServerInfoUpdate(socket, message.message);
+      this.sendToClient(socket, message);
+    }
+  }
+
   private createServerInfoMessage(
     session: Session,
     lanDirect?: ServerInfoStatusPayload["lanDirect"],
-  ): WSOutboundMessage {
+  ): Extract<WSOutboundMessage, { type: "session" }> {
     return {
       type: "session",
       message: {
@@ -2334,17 +2352,10 @@ export class VoiceAssistantWebSocketServer {
   }
 
   private broadcastCapabilitiesUpdate(): void {
-    for (const connection of new Set(this.sessions.values())) {
-      if (
-        ![...connection.sockets].some((socket) =>
-          connection.session.wantsSourceEvent(socket, "status.server_info"),
-        )
-      )
-        continue;
-      connection.session.publish({
-        type: "status",
-        payload: this.buildServerInfoStatusPayload(connection.session),
-      });
+    for (const [socket, { session }] of this.sessions) {
+      if (!session.wantsSourceEvent(socket, "status.server_info")) continue;
+      const message = this.createServerInfoMessage(session, this.lanDirectOfferFor(socket));
+      session.publishToSource(socket, message.message);
     }
   }
 

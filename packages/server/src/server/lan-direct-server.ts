@@ -20,18 +20,81 @@ function isPrivateIPv4(ip: string): boolean {
   );
 }
 
-export async function startLanDirectServer(input: {
+interface LanDirectServerOptions {
   listen: string;
+  interfaceName?: string;
   logger: Logger;
   attach: (socket: WebSocket) => Promise<void>;
-}): Promise<{ endpoint: string; stop: () => Promise<void> }> {
+  onEndpointChanged: () => void;
+}
+
+export async function startLanDirectServer(input: LanDirectServerOptions) {
   const { host, port } = parseHostPort(input.listen);
-  const findInterface = () =>
-    Object.values(networkInterfaces())
-      .flat()
-      .find(
-        (address) => address?.family === "IPv4" && address.address === host && !address.internal,
-      );
+  if (!input.interfaceName) return bindLanDirectServer(input, host, port);
+
+  const interfaceName = input.interfaceName;
+  let listener: Awaited<ReturnType<typeof bindLanDirectServer>> | null = null;
+  let pending: Promise<void> | null = null;
+  let stopped = false;
+  let lastError: string | null = null;
+
+  async function refresh() {
+    const previous = listener?.endpoint ?? null;
+    const addresses = (networkInterfaces()[interfaceName] ?? []).filter(
+      (address) => address.family === "IPv4" && !address.internal && isPrivateIPv4(address.address),
+    );
+    if (addresses.some((address) => `${address.address}:${port}` === previous)) return;
+
+    const oldListener = listener;
+    listener = null;
+    await oldListener?.stop();
+    if (stopped) return;
+
+    // Keep an existing bind while its address is valid. The configured host is only a preference.
+    const address = addresses.find((entry) => entry.address === host) ?? addresses[0];
+    if (address) {
+      try {
+        listener = await bindLanDirectServer(input, address.address, port);
+        lastError = null;
+      } catch (error) {
+        const message = String(error);
+        if (message !== lastError) {
+          input.logger.warn({ err: error, interfaceName }, "LAN direct listener will retry");
+          lastError = message;
+        }
+      }
+    }
+    if (!stopped && previous !== (listener?.endpoint ?? null)) input.onEndpointChanged();
+  }
+
+  await refresh();
+  const timer = setInterval(() => {
+    pending ??= refresh().finally(() => (pending = null));
+  }, 5_000).unref();
+  return {
+    get endpoint() {
+      return listener?.endpoint ?? null;
+    },
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      await pending;
+      await listener?.stop();
+      listener = null;
+    },
+  };
+}
+
+async function bindLanDirectServer(input: LanDirectServerOptions, host: string, port: number) {
+  const findInterface = () => {
+    const interfaces = networkInterfaces();
+    const addresses = input.interfaceName
+      ? (interfaces[input.interfaceName] ?? [])
+      : Object.values(interfaces).flat();
+    return addresses.find(
+      (address) => address?.family === "IPv4" && address.address === host && !address.internal,
+    );
+  };
   if (!isPrivateIPv4(host) || !findInterface()) {
     throw new Error("LAN direct requires a private IPv4 address assigned to this PC");
   }
@@ -64,23 +127,27 @@ export async function startLanDirectServer(input: {
     });
   });
   await new Promise<void>((resolve, reject) => {
-    http.once("error", reject);
+    // ws forwards errors from the HTTP server, including failures to bind a changing address.
+    wss.once("error", reject);
     http.listen(port, host, () => {
-      http.off("error", reject);
+      wss.off("error", reject);
+      wss.on("error", (error) => input.logger.warn({ err: error }, "LAN direct listener error"));
       resolve();
     });
   }).catch((error) => {
     wss.close();
     throw error;
   });
-  http.on("error", (error) => input.logger.warn({ err: error }, "LAN direct listener error"));
   input.logger.info({ endpoint }, "LAN direct listener ready");
   return {
     endpoint,
     stop: async () => {
       for (const socket of wss.clients) socket.terminate();
       wss.close();
-      await new Promise<void>((resolve) => http.close(() => resolve()));
+      await new Promise<void>((resolve) => {
+        http.close(() => resolve());
+        http.closeAllConnections();
+      });
     },
   };
 }

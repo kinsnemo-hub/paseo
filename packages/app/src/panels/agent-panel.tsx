@@ -1,4 +1,3 @@
-import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -77,9 +76,11 @@ import { definePanel } from "@/panels/panel-registry";
 import { RenderProfile } from "@/utils/render-profiler";
 import { buildDraftPanelDescriptor } from "@/panels/draft-panel-descriptor";
 import {
+  getHostRuntimeStore,
   type HostRuntimeConnectionStatus,
   useHostRuntimeClient,
   useHostRuntimeConnectionStatus,
+  useHostRuntimeConnectionFailure,
   useHostRuntimeIsConnected,
   useHostRuntimeLastError,
   useHosts,
@@ -486,9 +487,13 @@ function AgentPanelContent({
       : runtimeConnectionStatus;
   const lastConnectionError = runtimeLastError;
 
-  if (target.kind === "agent" && (!resolvedServerId || (!runtimeClient && !hasCachedAgent))) {
+  if (
+    target.kind === "agent" &&
+    (!resolvedServerId || ((!runtimeClient || !runtimeIsConnected) && !hasCachedAgent))
+  ) {
     return (
       <AgentSessionUnavailableState
+        serverId={runtimeServerId}
         serverLabel={serverLabel}
         connectionStatus={connectionStatus}
         lastError={lastConnectionError}
@@ -1263,7 +1268,12 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
         </View>
       ) : null}
 
-      <TimelineSyncStatus sync={timelineSync} toast={toast} onDismiss={dismiss} />
+      <TimelineSyncStatus
+        serverId={serverId}
+        sync={timelineSync}
+        toast={toast}
+        onDismiss={dismiss}
+      />
     </>
   );
 
@@ -1753,18 +1763,25 @@ function ActiveAgentComposer({
 }
 
 function AgentSessionUnavailableState({
+  serverId,
   serverLabel,
   connectionStatus,
   lastError,
   isUnknownDaemon = false,
   t,
 }: {
+  serverId: string;
   serverLabel: string;
   connectionStatus: HostRuntimeConnectionStatus;
   lastError: string | null;
   isUnknownDaemon?: boolean;
   t: TFunction;
 }) {
+  const connectionFailure = useHostRuntimeConnectionFailure(serverId);
+  const retryConnection = useCallback(
+    () => void getHostRuntimeStore().retryHostConnection(serverId),
+    [serverId],
+  );
   if (isUnknownDaemon) {
     return (
       <View style={styles.container}>
@@ -1778,7 +1795,7 @@ function AgentSessionUnavailableState({
     );
   }
 
-  const isConnecting = connectionStatus === "connecting";
+  const isConnecting = connectionStatus === "connecting" && !connectionFailure;
   const isPreparingSession = connectionStatus === "online";
 
   return (
@@ -1801,12 +1818,17 @@ function AgentSessionUnavailableState({
         ) : (
           <>
             <Text style={styles.offlineTitle}>
-              {t("agentPanel.unavailable.reconnectingTo", { serverLabel })}
+              {connectionFailure
+                ? t(`agentPanel.states.${connectionFailure}`)
+                : t("agentPanel.unavailable.reconnectingTo", { serverLabel })}
             </Text>
             <Text style={styles.offlineDescription}>
               {t("agentPanel.unavailable.showAgainWhenReachable")}
             </Text>
             {lastError ? <Text style={styles.offlineDetails}>{lastError}</Text> : null}
+            {connectionFailure ? (
+              <Button onPress={retryConnection}>{t("common.actions.retry")}</Button>
+            ) : null}
           </>
         )}
       </View>

@@ -275,6 +275,8 @@ export const fr: TranslationResources = {
       notFound: "Agent introuvable",
       failedToLoad: "Impossible de charger l’agent",
       reconnecting: "Reconnexion…",
+      connectionTimedOut: "Délai de connexion dépassé",
+      hostUnreachable: "Impossible de se connecter à l’hôte",
       updating: "Mise à jour des messages…",
       timelineSyncFailed: "Impossible d’actualiser l’historique de l’agent.",
       timelineSyncRetrying: "Nouvelle tentative…",

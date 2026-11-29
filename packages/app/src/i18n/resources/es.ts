@@ -274,6 +274,8 @@ export const es: TranslationResources = {
       notFound: "Agentno encontrado",
       failedToLoad: "No se pudo cargar el agente",
       reconnecting: "Reconectando",
+      connectionTimedOut: "Se agotó el tiempo de conexión",
+      hostUnreachable: "No se puede conectar al host",
       updating: "Actualizando mensajes",
       timelineSyncFailed: "No se pudo actualizar el historial del agente.",
       timelineSyncRetrying: "Reintentando…",

@@ -23,6 +23,7 @@ import { isAgentArchiving, setAgentArchiving } from "@/hooks/use-archive-agent";
 import { queryClient } from "@/data/query-client";
 import {
   HostRuntimeController,
+  HOST_CONNECTION_TIMEOUT_MS,
   HostRuntimeStore,
   readInitialDaemonConnectionHint,
   type HostRuntimeControllerDeps,
@@ -33,6 +34,17 @@ import type { ReplicaRow, ReplicaRowStore } from "./replica-cache/row-store";
 import { subscriptionFixture } from "./subscription-fixture";
 import { readDesktopManagedLocalCredential } from "@/desktop/daemon/local-credential";
 import type { HostConfirmationRequest } from "./host-confirmation";
+
+const runtimePlatform = vi.hoisted(() => ({ simulateNative: false }));
+vi.mock("@/constants/platform", async (importOriginal) => {
+  const platform = await importOriginal<typeof import("@/constants/platform")>();
+  return {
+    ...platform,
+    get isWeb() {
+      return !runtimePlatform.simulateNative && platform.isWeb;
+    },
+  };
+});
 
 it("requests the managed connection credential through desktop main without a web hint", async () => {
   const requests: string[] = [];
@@ -180,6 +192,22 @@ class FakeDaemonClient {
 
   public ownedSubscriptions = true;
   private daemonVersion: string | null = "0.8.0";
+  private lanDirect?: NonNullable<
+    ReturnType<DaemonClient["getLastServerInfoMessage"]>
+  >["lanDirect"];
+  private rawMessageListeners = new Set<(message: SessionOutboundMessage) => void>();
+
+  subscribeRawMessages(listener: (message: SessionOutboundMessage) => void): () => void {
+    this.rawMessageListeners.add(listener);
+    return () => this.rawMessageListeners.delete(listener);
+  }
+
+  advertiseLanDirect(endpoint: string): void {
+    this.lanDirect = { endpoint, token: "a".repeat(43) };
+    const payload = this.getLastServerInfoMessage();
+    if (!payload) throw new Error("Daemon is disconnected");
+    for (const listener of this.rawMessageListeners) listener({ type: "status", payload });
+  }
 
   getLastServerInfoMessage(): ReturnType<DaemonClient["getLastServerInfoMessage"]> {
     if (this.daemonVersion === null) return null;
@@ -188,6 +216,7 @@ class FakeDaemonClient {
       serverId: "srv_test",
       hostname: "test",
       version: this.daemonVersion,
+      lanDirect: this.lanDirect,
       features: {
         ownedSubscriptions: this.ownedSubscriptions,
         connectedHosts: this.connectedHosts,
@@ -726,12 +755,175 @@ class BrowserClientLifecycle {
 }
 
 describe("HostRuntimeController", () => {
+  it("leaves a failed network preflight offline and activates only a verified client", async () => {
+    useHostRuntimeClock();
+    const clients: FakeDaemonClient[] = [];
+    const latencies: Record<string, number | Error> = {
+      [relayPrimary.id]: new Error("VPS cannot reach daemon"),
+    };
+    const deps = makeDeps(latencies, clients);
+    deps.probeBeforeNetworkReconnect = true;
+    const createClient = vi.spyOn(deps, "createClient");
+    const controller = new HostRuntimeController({
+      host: makeHost({ connections: [relayPrimary] }),
+      deps,
+    });
+
+    try {
+      await controller.start({ autoProbe: false });
+      expect(controller.getSnapshot()).toMatchObject({
+        activeConnectionId: null,
+        client: null,
+        connectionStatus: "offline",
+        connectionFailure: "hostUnreachable",
+      });
+      expect(createClient).not.toHaveBeenCalled();
+
+      latencies[relayPrimary.id] = 15;
+      await controller.retryConnection();
+      expect(controller.getSnapshot()).toMatchObject({
+        client: clients[0],
+        connectionStatus: "online",
+        connectionFailure: null,
+      });
+      expect(clients[0]?.reconnectEnabledChanges).toContain(false);
+
+      latencies[relayPrimary.id] = new Error("VPS cannot reach daemon");
+      clients[0]!.setConnectionState({ status: "disconnected", reason: "network lost" });
+      await controller.runProbeCycleNow();
+      expect(controller.getSnapshot()).toMatchObject({
+        connectionStatus: "offline",
+        connectionFailure: "hostUnreachable",
+      });
+      expect(clients[0]?.ensureConnectedCalls).toBe(0);
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS);
+      expect(controller.getSnapshot().connectionFailure).toBe("hostUnreachable");
+
+      latencies[relayPrimary.id] = 15;
+      await controller.retryConnection();
+      expect(controller.getSnapshot()).toMatchObject({
+        client: clients[1],
+        connectionStatus: "online",
+        connectionFailure: null,
+      });
+      expect(createClient).not.toHaveBeenCalled();
+    } finally {
+      await controller.stop();
+    }
+  });
+
+  it("times out an unreachable host and starts a fresh attempt when retried", async () => {
+    useHostRuntimeClock();
+    const attempts = vi.fn();
+    const clients: FakeDaemonClient[] = [];
+    const latencies = { [relayPrimary.id]: new Error("Host unreachable") as number | Error };
+    const deps = makeDeps(latencies, clients);
+    const probe = deps.connectToDaemon;
+    deps.connectToDaemon = (input) => {
+      attempts(input.connection.id);
+      return probe(input);
+    };
+    const controller = new HostRuntimeController({
+      host: makeHost({ connections: [relayPrimary] }),
+      deps,
+    });
+
+    try {
+      await controller.start({ autoProbe: false });
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS - 1);
+      expect(controller.getSnapshot().connectionFailure).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(controller.getSnapshot().connectionFailure).toBe("connectionTimedOut");
+
+      await controller.retryConnection();
+      expect(attempts).toHaveBeenCalledTimes(2);
+      expect(controller.getSnapshot().connectionFailure).toBeNull();
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS);
+      expect(controller.getSnapshot().connectionFailure).toBe("connectionTimedOut");
+
+      latencies[relayPrimary.id] = 15;
+      await controller.runProbeCycleNow();
+      expect(controller.getSnapshot()).toMatchObject({
+        connectionStatus: "online",
+        connectionFailure: null,
+      });
+    } finally {
+      await controller.stop();
+    }
+  });
+
+  it("counts across background retries and clears the timeout when the same client reconnects", async () => {
+    useHostRuntimeClock();
+    const clients: FakeDaemonClient[] = [];
+    const controller = new HostRuntimeController({
+      host: makeHost({ connections: [relayPrimary] }),
+      deps: makeDeps({ [relayPrimary.id]: 15 }, clients),
+    });
+
+    try {
+      await controller.start({ autoProbe: false });
+      const client = clients[0]!;
+      client.setConnectionState({ status: "disconnected", reason: "network lost" });
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS - 1);
+      client.setConnectionState({ status: "connecting", attempt: 2 });
+      expect(controller.getSnapshot().connectionFailure).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(controller.getSnapshot().connectionFailure).toBe("connectionTimedOut");
+
+      client.setConnectionState({ status: "connected" });
+      expect(controller.getSnapshot().connectionFailure).toBeNull();
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS);
+      expect(controller.getSnapshot().connectionFailure).toBeNull();
+    } finally {
+      await controller.stop();
+    }
+  });
+
+  it("can retry the selected route after its original client failed to connect", async () => {
+    useHostRuntimeClock();
+    const clients: FakeDaemonClient[] = [];
+    const latencies = { [relayPrimary.id]: new Error("Host unreachable") as number | Error };
+    const deps = makeDeps(latencies, clients);
+    const failedClient = new FakeDaemonClient();
+    failedClient.connect = async () => {
+      throw new Error("Host unreachable");
+    };
+    deps.createClient = () => failedClient as unknown as DaemonClient;
+    const controller = new HostRuntimeController({
+      host: makeHost({ connections: [relayPrimary] }),
+      deps,
+    });
+
+    try {
+      await controller.start({ autoProbe: false });
+      await controller.activateConnection({ connectionId: relayPrimary.id });
+      expect(controller.getSnapshot()).toMatchObject({
+        activeConnectionId: relayPrimary.id,
+        client: null,
+        connectionStatus: "error",
+      });
+      await vi.advanceTimersByTimeAsync(HOST_CONNECTION_TIMEOUT_MS);
+      expect(controller.getSnapshot().connectionFailure).toBe("connectionTimedOut");
+
+      latencies[relayPrimary.id] = 15;
+      await controller.retryConnection();
+      expect(controller.getSnapshot()).toMatchObject({
+        activeConnectionId: relayPrimary.id,
+        client: clients[0],
+        connectionStatus: "online",
+        connectionFailure: null,
+      });
+    } finally {
+      await controller.stop();
+    }
+  });
+
   it("uses the saved LAN path first and opens the relay only when LAN is unavailable", async () => {
     useHostRuntimeClock();
     const lan: HostConnection = {
-      id: "lan-direct:10.240.1.17:6768",
+      id: "lan-direct:192.0.2.17:6768",
       type: "lanDirect",
-      endpoint: "10.240.1.17:6768",
+      endpoint: "192.0.2.17:6768",
       daemonPublicKeyB64: "pk_test",
       token: "a".repeat(43),
     };
@@ -739,6 +931,7 @@ describe("HostRuntimeController", () => {
     const attempts: string[] = [];
     const latencies: Record<string, number | Error> = { [lan.id]: 8, [relayPrimary.id]: 24 };
     const deps = makeDeps(latencies, clients);
+    deps.probeBeforeNetworkReconnect = true;
     const probe = deps.connectToDaemon;
     deps.connectToDaemon = (input) => {
       attempts.push(input.connection.id);
@@ -2357,6 +2550,72 @@ async function readRegistry(storage: HostRuntimeStorage): Promise<unknown> {
 }
 
 describe("HostRuntimeStore", () => {
+  it("updates the saved LAN address and returns to direct while the relay is still connected", async () => {
+    useHostRuntimeClock();
+    const oldEndpoint = "192.0.2.17:6768";
+    const newEndpoint = "192.0.2.10:6768";
+    const relayRoute = { ...relayPrimary, minimumSecurityMode: "protected" as const };
+    const oldRoute: HostConnection = {
+      id: `lan-direct:${oldEndpoint}`,
+      type: "lanDirect",
+      endpoint: oldEndpoint,
+      daemonPublicKeyB64: relayPrimary.daemonPublicKeyB64,
+      token: "a".repeat(43),
+    };
+    const host = makeHost({
+      connections: [relayRoute, oldRoute],
+      preferredConnectionId: relayRoute.id,
+    });
+    const relay = makeConnectedProbeClient(20);
+    relay.relaySecurityFloor = "protected";
+    relay.advertiseLanDirect(oldEndpoint);
+    const direct = makeConnectedProbeClient(5);
+    const storage = createMemoryHostRuntimeStorage({
+      [REGISTRY_KEY]: JSON.stringify([host]),
+      "@paseo:e2e": "1",
+    });
+    const attempts: string[] = [];
+    const store = new HostRuntimeStore({
+      storage,
+      deps: {
+        getClientId: async () => "lan-direct-refresh",
+        createClient: () => relay as unknown as DaemonClient,
+        probeBeforeNetworkReconnect: true,
+        connectToDaemon: async ({ connection }) => {
+          attempts.push(connection.id);
+          if (connection.id === oldRoute.id) throw new Error("Old LAN address is unreachable");
+          return {
+            client: (connection.type === "relay" ? relay : direct) as unknown as DaemonClient,
+            serverId: host.serverId,
+            hostname: host.label,
+          };
+        },
+      },
+    });
+    runtimePlatform.simulateNative = true;
+    try {
+      await store.boot();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getSnapshot(host.serverId)?.activeConnectionId).toBe(relayRoute.id);
+      expect(relay.connectCalls).toBe(1);
+
+      relay.advertiseLanDirect(newEndpoint);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(attempts).toContain(`lan-direct:${newEndpoint}`);
+      expect(store.getSnapshot(host.serverId)?.activeConnectionId).toBe(
+        `lan-direct:${newEndpoint}`,
+      );
+      expect(relay.connectCalls).toBe(1);
+      expect(await readRegistry(storage)).toMatchObject([
+        { connections: [expect.objectContaining({ type: "relay" }), { endpoint: newEndpoint }] },
+      ]);
+    } finally {
+      store.syncHosts([]);
+      runtimePlatform.simulateNative = false;
+    }
+  });
+
   function gatewayRecoveryFixture() {
     const parent = new FakeDaemonClient();
     parent.connectedHosts = true;

@@ -7,6 +7,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { AgentRouteResolution } from "@/navigation/agent-route-resolution";
 import { formatConnectionStatus } from "@/utils/daemons";
 import type { Theme } from "@/styles/theme";
+import { useHostRuntimeConnectionFailure } from "@/runtime/host-runtime";
 
 type VisibleAgentRouteResolution = Extract<
   AgentRouteResolution,
@@ -19,6 +20,7 @@ const foregroundMutedColorMapping = (theme: Theme) => ({
 });
 
 export function AgentRouteResolutionView({
+  serverId,
   resolution,
   hostName,
   lastHostError,
@@ -26,6 +28,7 @@ export function AgentRouteResolutionView({
   onManageHost,
   onBack,
 }: {
+  serverId: string;
   resolution: VisibleAgentRouteResolution;
   hostName: string;
   lastHostError: string | null;
@@ -34,6 +37,7 @@ export function AgentRouteResolutionView({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const connectionFailure = useHostRuntimeConnectionFailure(serverId);
 
   if (resolution.kind === "fetchingAgent") {
     return (
@@ -69,12 +73,23 @@ export function AgentRouteResolutionView({
   }
 
   const isConnecting =
-    resolution.connectionStatus === "connecting" || resolution.connectionStatus === "idle";
+    !connectionFailure &&
+    (resolution.connectionStatus === "connecting" || resolution.connectionStatus === "idle");
   let title = t("workspace.route.cannotReachHost", { hostName });
-  if (isConnecting) {
+  if (connectionFailure) {
+    title = t(`agentPanel.states.${connectionFailure}`);
+  } else if (isConnecting) {
     title = t("agentPanel.unavailable.connecting", { serverLabel: hostName });
   } else if (resolution.connectionStatus === "offline") {
     title = t("workspace.route.hostOffline", { hostName });
+  }
+  let description = hostName;
+  if (isConnecting) {
+    description = t("agentPanel.unavailable.showWhenOnline");
+  } else if (!connectionFailure) {
+    description = t("workspace.route.hostStatus", {
+      status: formatConnectionStatus(resolution.connectionStatus),
+    });
   }
 
   return (
@@ -84,13 +99,7 @@ export function AgentRouteResolutionView({
       ) : null}
       <View style={styles.textStack}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.description}>
-          {isConnecting
-            ? t("agentPanel.unavailable.showWhenOnline")
-            : t("workspace.route.hostStatus", {
-                status: formatConnectionStatus(resolution.connectionStatus),
-              })}
-        </Text>
+        <Text style={styles.description}>{description}</Text>
         {lastHostError ? <Text style={styles.error}>{lastHostError}</Text> : null}
       </View>
       {!isConnecting ? (

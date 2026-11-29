@@ -272,6 +272,8 @@ export const zhCN: TranslationResources = {
       notFound: "未找到 Agent",
       failedToLoad: "加载 Agent 失败",
       reconnecting: "正在重新连接",
+      connectionTimedOut: "连接超时",
+      hostUnreachable: "无法连接主机",
       updating: "正在更新消息",
       timelineSyncFailed: "无法刷新代理历史记录。",
       timelineSyncRetrying: "正在重试…",

@@ -274,6 +274,8 @@ export const ru: TranslationResources = {
       notFound: "Агент не найден",
       failedToLoad: "Не удалось загрузить агента",
       reconnecting: "Повторное подключение",
+      connectionTimedOut: "Время ожидания подключения истекло",
+      hostUnreachable: "Не удалось подключиться к хосту",
       updating: "Обновление сообщений",
       timelineSyncFailed: "Не удалось обновить историю агента.",
       timelineSyncRetrying: "Повторная попытка…",

@@ -272,6 +272,8 @@ export const ko: TranslationResources = {
       notFound: "에이전트를 찾을 수 없습니다",
       failedToLoad: "에이전트를 불러오지 못했습니다",
       reconnecting: "다시 연결하는 중",
+      connectionTimedOut: "연결 시간 초과",
+      hostUnreachable: "호스트에 연결할 수 없습니다",
       updating: "메시지 업데이트 중",
       timelineSyncFailed: "에이전트 기록을 새로고침할 수 없습니다.",
       timelineSyncRetrying: "재시도 중…",

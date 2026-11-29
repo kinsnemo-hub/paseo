@@ -1,5 +1,6 @@
 import type { Theme } from "@/styles/theme";
 import { StatusIcon } from "@/components/status-icon";
+import { OfflineHostIndicator } from "@/components/hosts/offline-host-indicator";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
 import { Check } from "lucide-react-native";
@@ -151,11 +152,12 @@ interface WorkspaceTabOptionRowProps {
 
 export function WorkspaceTabOptionRow({
   presentation,
+  hostIndicatorServerId,
   selected,
   active,
   onPress,
   trailingAccessory,
-}: WorkspaceTabOptionRowProps): ReactElement {
+}: WorkspaceTabOptionRowProps & { hostIndicatorServerId?: string }): ReactElement {
   const { t } = useTranslation();
   const isOptionActive = useCallback(
     ({ hovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) =>
@@ -198,6 +200,7 @@ export function WorkspaceTabOptionRow({
           );
         }}
       </Pressable>
+      {hostIndicatorServerId ? <OfflineHostIndicator serverId={hostIndicatorServerId} /> : null}
       {presentation.modified ? (
         <View style={styles.optionModifiedDot} accessibilityLabel={t("workspace.tabs.modified")} />
       ) : null}

@@ -270,6 +270,8 @@ export const en = {
       notFound: "Agent not found",
       failedToLoad: "Failed to load agent",
       reconnecting: "Reconnecting",
+      connectionTimedOut: "Connection timed out",
+      hostUnreachable: "Unable to connect to host",
       updating: "Updating messages",
       timelineSyncFailed: "Couldn't refresh agent history.",
       timelineSyncRetrying: "Retrying…",

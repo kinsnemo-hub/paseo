@@ -3,11 +3,12 @@ import type {
   FetchAgentHistoryOptions,
   FetchAgentHistoryPageInfo,
 } from "@getpaseo/client/internal/daemon-client";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/shallow";
-import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
+import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
+import { findHighlightRanges } from "@/components/ui/highlighted-text-segments";
 import {
   getHostRuntimeStore,
   useHostRuntimeConnectionStatuses,
@@ -15,7 +16,11 @@ import {
 } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import { buildAgentDirectoryState } from "@/utils/agent-directory-sync";
-import { agentHistoryQueryKey, allAgentHistoryQueryKey } from "./agent-history-query-key";
+import {
+  agentHistoryQueryKey,
+  allAgentHistoryQueryKey,
+  allAgentHistoryQueryRootKey,
+} from "./agent-history-query-key";
 
 const AGENT_HISTORY_PAGE_LIMIT = 200;
 const AGENT_HISTORY_SORT: NonNullable<FetchAgentHistoryOptions["sort"]> = [
@@ -126,6 +131,34 @@ function sortByLatestActivity(agents: AggregatedAgent[]): AggregatedAgent[] {
   return [...agents].sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
 }
 
+export function mergeOfflineAgentHistory(input: {
+  live: readonly AggregatedAgent[];
+  cached: readonly AggregatedAgent[];
+  offlineServerIds: readonly string[];
+  search: string;
+}): AggregatedAgent[] {
+  const offline = new Set(input.offlineServerIds);
+  const rows = new Map(input.live.map((agent) => [`${agent.serverId}:${agent.id}`, agent]));
+  for (const agent of input.cached) {
+    if (!offline.has(agent.serverId)) continue;
+    if (
+      input.search &&
+      ![
+        agent.title,
+        agent.projectPlacement?.workspaceName,
+        agent.projectPlacement?.projectName,
+        agent.cwd,
+      ].some(
+        (text) => findHighlightRanges(input.search, text ?? "", { typoTolerant: true }).length > 0,
+      )
+    )
+      continue;
+    const key = `${agent.serverId}:${agent.id}`;
+    if (!rows.has(key)) rows.set(key, agent);
+  }
+  return sortByLatestActivity([...rows.values()]);
+}
+
 /**
  * Which hosts are missing from the list the user is looking at.
  *
@@ -232,10 +265,13 @@ export function useAgentHistory(options: {
   searchableHostsOnly?: boolean;
   /** Keep the previous query's results until the next query's arrive. */
   keepPreviousResults?: boolean;
+  /** Retain locally cached rows when a host cannot answer the history query. */
+  keepOfflineHistory?: boolean;
 }): AgentHistoryResult {
   const { t } = useTranslation();
   const daemons = useHosts();
   const runtime = getHostRuntimeStore();
+  const queryClient = useQueryClient();
   const serverId = useMemo(() => {
     const value = options.serverId;
     return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
@@ -275,6 +311,15 @@ export function useAgentHistory(options: {
 
     return { targetHosts: hosts, unreachableHosts: unreachable };
   }, [daemons, runtime, connectionStatuses, serverIds]);
+  const offlineServerIds = useMemo(
+    () => (options.keepOfflineHistory ? unreachableHosts.map((host) => host.serverId) : []),
+    [options.keepOfflineHistory, unreachableHosts],
+  );
+  const { agents: cachedDirectoryAgents } = useAggregatedAgents({
+    serverIds: offlineServerIds,
+    includeArchived: true,
+    demand: enabled && offlineServerIds.length > 0,
+  });
   const targetServerIds = useMemo(() => targetHosts.map((host) => host.serverId), [targetHosts]);
   // One gate, checked before the field is offered: a fleet where any host
   // predates search has no search, rather than a list that silently omits that
@@ -345,11 +390,12 @@ export function useAgentHistory(options: {
   } = historyQuery;
 
   const refreshAll = useCallback(async () => {
-    if (!enabled || targetHosts.length === 0) {
-      return;
-    }
-    await refetch();
-  }, [enabled, refetch, targetHosts.length]);
+    if (!enabled) return;
+    await Promise.all([
+      ...offlineServerIds.map((id) => runtime.retryHostConnection(id)),
+      ...(targetHosts.length > 0 ? [refetch()] : []),
+    ]);
+  }, [enabled, offlineServerIds, refetch, runtime, targetHosts.length]);
 
   const loadMore = useCallback(() => {
     if (!enabled || targetHosts.length === 0 || !hasNextPage || isFetchingNextPage) {
@@ -366,8 +412,27 @@ export function useAgentHistory(options: {
         serverLabel: serverLabelById.get(agent.serverId) ?? agent.serverLabel,
       }),
     );
-    return sortByLatestActivity(labelledAgents);
-  }, [data?.pages, serverLabelById]);
+    if (offlineServerIds.length === 0) return sortByLatestActivity(labelledAgents);
+    const cachedQueries = [
+      ...queryClient.getQueriesData<{ pages: AgentHistoryBatchPage[] }>({
+        queryKey: allAgentHistoryQueryRootKey(),
+      }),
+      ...offlineServerIds.flatMap((id) =>
+        queryClient.getQueriesData<{ pages: AgentHistoryBatchPage[] }>({
+          queryKey: agentHistoryQueryKey(id),
+        }),
+      ),
+    ];
+    const cachedHistory = cachedQueries.flatMap(
+      ([, result]) => result?.pages.flatMap((page) => page.agents) ?? [],
+    );
+    return mergeOfflineAgentHistory({
+      live: labelledAgents,
+      cached: [...cachedDirectoryAgents, ...cachedHistory],
+      offlineServerIds,
+      search,
+    });
+  }, [data?.pages, serverLabelById, offlineServerIds, queryClient, cachedDirectoryAgents, search]);
   const isInitialLoad = isLoading && agents.length === 0;
   const isRevalidating = isFetching && !isFetchingNextPage && agents.length > 0;
   const isSearchTruncated = Boolean(search && data?.pages.some((page) => page.isSearchTruncated));

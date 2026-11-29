@@ -273,6 +273,8 @@ export const ptBR: TranslationResources = {
       notFound: "Agente não encontrado",
       failedToLoad: "Falha ao carregar agente",
       reconnecting: "Reconectando",
+      connectionTimedOut: "Tempo limite de conexão atingido",
+      hostUnreachable: "Não foi possível conectar ao host",
       updating: "Atualizando mensagens",
       timelineSyncFailed: "Não foi possível atualizar o histórico do agente.",
       timelineSyncRetrying: "Tentando novamente…",

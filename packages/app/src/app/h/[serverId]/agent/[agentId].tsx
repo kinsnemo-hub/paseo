@@ -126,7 +126,7 @@ function HostAgentReadyRouteContent() {
       return;
     }
     if (serverId) {
-      void getHostRuntimeStore().runProbeCycleNow(serverId);
+      void getHostRuntimeStore().retryHostConnection(serverId);
     }
   }, [lookupQuery, resolution.kind, serverId]);
   const handleManageHost = useCallback(() => {
@@ -151,6 +151,7 @@ function HostAgentReadyRouteContent() {
     // reconnects, then resolve the workspace from the authoritative agent record.
     return (
       <AgentRouteResolutionView
+        serverId={serverId}
         resolution={resolution}
         hostName={hostName}
         lastHostError={runtimeSnapshot?.lastError ?? null}

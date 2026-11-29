@@ -22,6 +22,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   ChevronRight,
   Pencil,
   Plus,
@@ -56,11 +57,12 @@ import { useProviderSettingsStore } from "@/stores/provider-settings-store";
 import { useCurrentOverlayLayer } from "@/lib/overlay-root";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import {
+  buildProviderModelList,
   groupProfilesByProviderModel,
-  modelLabelWithinGroup,
   partitionProviderModelRows,
   resolveInitialModelBrowserView,
   resolveModelBrowserAllView,
+  type ModelBrowserListItem,
   type ModelBrowserView,
 } from "@/components/model-browser-view";
 
@@ -71,6 +73,7 @@ const DESKTOP_MODEL_ROW_HEIGHT = 40;
 
 const ThemedAlertTriangle = withUnistyles(AlertTriangle);
 const ThemedCheck = withUnistyles(Check);
+const ThemedChevronDown = withUnistyles(ChevronDown);
 const ThemedChevronRight = withUnistyles(ChevronRight);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedPencil = withUnistyles(Pencil);
@@ -214,7 +217,6 @@ export interface ModelBrowserState {
   showAll: () => void;
   reset: () => void;
   drillDown: (providerId: string, providerLabel: string) => void;
-  openModelGroup: (group: string) => void;
 }
 
 interface ModelBrowserProps {
@@ -246,7 +248,6 @@ interface ModelBrowserContentProps extends Omit<ModelBrowserProps, "state" | "sc
   isSearchFocused: boolean;
   profiles: AgentProfilePicker | null;
   onDrillDown: (providerId: string, providerLabel: string) => void;
-  onOpenModelGroup: (group: string) => void;
   scrolling: "sheet" | "independent";
   searchAllOnFocus: boolean;
   rootBrowseContent?: React.ReactNode;
@@ -353,16 +354,6 @@ export function useModelBrowser({
     [reset],
   );
 
-  const openModelGroup = useCallback(
-    (group: string) => {
-      setView((current) =>
-        current.kind === "provider" ? { ...current, modelGroup: group } : current,
-      );
-      reset();
-    },
-    [reset],
-  );
-
   const handleSearchQueryChange = useCallback((value: string) => {
     setSearchQuery(value);
   }, []);
@@ -383,9 +374,8 @@ export function useModelBrowser({
         },
       };
     }
-    const goBack = view.modelGroup ? () => drillDown(view.providerId, view.providerLabel) : showAll;
     return {
-      title: view.modelGroup ?? view.providerLabel,
+      title: view.providerLabel,
       leading: (
         <ModelProviderGlyph
           provider={view.providerId}
@@ -394,7 +384,7 @@ export function useModelBrowser({
           tone="foreground"
         />
       ),
-      back: view.modelGroup || !singleProviderView ? { onPress: goBack } : undefined,
+      back: singleProviderView ? undefined : { onPress: showAll },
       actions: (
         <ProviderSettingsAction
           serverId={serverId}
@@ -406,7 +396,7 @@ export function useModelBrowser({
         onChange: handleSearchQueryChange,
         onFocus: () => setIsSearchFocused(true),
         onBlur: () => setIsSearchFocused(false),
-        resetKey: `${view.providerId}:${view.modelGroup ?? ""}:${searchResetKey}`,
+        resetKey: `${view.providerId}:${searchResetKey}`,
         placeholder: t("modelSelector.searchPlaceholder"),
         autoFocus: autoFocusSearch,
         testID: "model-search-input",
@@ -414,7 +404,6 @@ export function useModelBrowser({
     };
   }, [
     autoFocusSearch,
-    drillDown,
     handleSearchQueryChange,
     searchResetKey,
     serverId,
@@ -465,7 +454,6 @@ export function useModelBrowser({
     showAll,
     reset,
     drillDown,
-    openModelGroup,
   };
 }
 
@@ -483,6 +471,7 @@ interface ModelBrowserPressableProps {
   accessibilityLabel?: string;
   /** Only rows that can express selection pass this; the rest stay unannotated. */
   accessibilitySelected?: boolean;
+  accessibilityExpanded?: boolean;
   testID?: string;
 }
 
@@ -493,6 +482,7 @@ function ModelBrowserPressable({
   hitSlop,
   accessibilityLabel,
   accessibilitySelected,
+  accessibilityExpanded,
   testID,
 }: ModelBrowserPressableProps) {
   const independentScrollGesture = useContext(IndependentScrollGestureContext);
@@ -530,8 +520,8 @@ function ModelBrowserPressable({
     [onPress],
   );
   const accessibilityState = useMemo(
-    () => (accessibilitySelected === undefined ? undefined : { selected: accessibilitySelected }),
-    [accessibilitySelected],
+    () => ({ selected: accessibilitySelected, expanded: accessibilityExpanded }),
+    [accessibilityExpanded, accessibilitySelected],
   );
 
   if (!independentScrollGesture) {
@@ -543,6 +533,7 @@ function ModelBrowserPressable({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={accessibilityState}
+        aria-expanded={accessibilityExpanded}
         aria-selected={accessibilitySelected}
         testID={testID}
       >
@@ -561,6 +552,7 @@ function ModelBrowserPressable({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={accessibilityState}
+        aria-expanded={accessibilityExpanded}
         aria-selected={accessibilitySelected}
         accessibilityActions={[{ name: "activate" }]}
         onAccessibilityAction={handleAccessibilityAction}
@@ -585,6 +577,7 @@ function ModelBrowserRow({
   tone = "default",
   labelMuted = false,
   spacing = "model",
+  expanded,
   onPress,
   testID,
 }: {
@@ -598,6 +591,7 @@ function ModelBrowserRow({
   /** For rows that offer an action rather than name a thing you can pick. */
   labelMuted?: boolean;
   spacing?: "model" | "provider";
+  expanded?: boolean;
   onPress: () => void;
   testID?: string;
 }) {
@@ -624,6 +618,7 @@ function ModelBrowserRow({
       // A profile row is an action, not a selection, so it carries no selection
       // state at all — only rows that draw the checkmark claim one.
       accessibilitySelected={selectionIndicator ? selected : undefined}
+      accessibilityExpanded={expanded}
       testID={testID}
     >
       <View style={styles.browserRowContent}>
@@ -1074,33 +1069,44 @@ function GroupProviderButton({
 function ModelGroupButton({
   group,
   count,
-  onOpen,
+  expanded,
+  containsSelection,
+  onToggle,
 }: {
   group: string;
   count: number;
-  onOpen: (group: string) => void;
+  expanded: boolean;
+  containsSelection: boolean;
+  onToggle: (group: string) => void;
 }) {
   const { t } = useTranslation();
-  const handlePress = useCallback(() => onOpen(group), [group, onOpen]);
+  const handlePress = useCallback(() => onToggle(group), [group, onToggle]);
+  const leadingSlot = useMemo(() => {
+    const Chevron = expanded ? ThemedChevronDown : ThemedChevronRight;
+    return <Chevron size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />;
+  }, [expanded]);
   const trailingSlot = useMemo(
     () => (
       <View style={styles.drillDownTrailing}>
+        {!expanded && containsSelection ? (
+          <ThemedCheck size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />
+        ) : null}
         <Text style={styles.drillDownCount}>
           {t(count === 1 ? "modelSelector.modelCount" : "modelSelector.modelCountPlural", {
             count,
           })}
         </Text>
-        <ThemedChevronRight size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />
       </View>
     ),
-    [count, t],
+    [containsSelection, count, expanded, t],
   );
   return (
     <ModelBrowserRow
       label={group}
-      leadingSlot={null}
+      leadingSlot={leadingSlot}
       tone="drillDown"
       spacing="provider"
+      expanded={expanded}
       trailingSlot={trailingSlot}
       onPress={handlePress}
       testID={`model-group-${group}`}
@@ -1157,8 +1163,8 @@ function IndependentModelList({
   renderItem,
   header,
 }: {
-  rows: ProviderSelectionModelRow[];
-  renderItem: ({ item }: { item: ProviderSelectionModelRow }) => React.ReactElement;
+  rows: ModelBrowserListItem[];
+  renderItem: ({ item }: { item: ModelBrowserListItem }) => React.ReactElement | null;
   header?: React.ReactElement;
 }) {
   return (
@@ -1180,8 +1186,8 @@ function IndependentModelList({
   );
 }
 
-function getModelRowKey(row: ProviderSelectionModelRow): string {
-  return row.favoriteKey;
+function getModelRowKey(item: ModelBrowserListItem): string {
+  return "group" in item ? `group:${item.group}` : `model:${item.favoriteKey}`;
 }
 
 function IndependentProviderList({ children }: { children: React.ReactNode }) {
@@ -1213,19 +1219,21 @@ function ModelRowList({
   onSelect,
   showProviderLabel = false,
   header,
+  onToggleGroup,
   scrolling,
   profiledLookup,
   onCreateProfile,
   onEditProfile,
   onEditProfiles,
 }: {
-  rows: ProviderSelectionModelRow[];
+  rows: ModelBrowserListItem[];
   serverId: string | null;
   selectedProvider: string;
   selectedModel: string;
   onSelect: (provider: string, modelId: string) => void;
   showProviderLabel?: boolean;
   header?: React.ReactElement;
+  onToggleGroup?: (group: string) => void;
   scrolling: "sheet" | "independent";
   profiledLookup: Map<string, AgentProfilePickerRowModel[]>;
   onCreateProfile?: (seed: AgentProfileSeed) => void;
@@ -1234,24 +1242,35 @@ function ModelRowList({
 }) {
   const isCompact = useIsCompactFormFactor();
   const renderItem = useCallback(
-    ({ item }: { item: ProviderSelectionModelRow }) => (
-      <SelectableModelRow
-        row={item}
-        serverId={serverId}
-        isSelected={item.provider === selectedProvider && item.modelId === selectedModel}
-        showProviderLabel={showProviderLabel}
-        onSelect={onSelect}
-        profiledRows={profiledLookup.get(`${item.provider}:${item.modelId}`) ?? []}
-        onCreateProfile={onCreateProfile}
-        onEditProfile={onEditProfile}
-        onEditProfiles={onEditProfiles}
-      />
-    ),
+    ({ item }: { item: ModelBrowserListItem }) => {
+      if ("group" in item) {
+        return onToggleGroup ? <ModelGroupButton {...item} onToggle={onToggleGroup} /> : null;
+      }
+      const model = (
+        <SelectableModelRow
+          row={item}
+          serverId={serverId}
+          isSelected={item.provider === selectedProvider && item.modelId === selectedModel}
+          showProviderLabel={showProviderLabel}
+          onSelect={onSelect}
+          profiledRows={profiledLookup.get(`${item.provider}:${item.modelId}`) ?? []}
+          onCreateProfile={onCreateProfile}
+          onEditProfile={onEditProfile}
+          onEditProfiles={onEditProfiles}
+        />
+      );
+      return onToggleGroup && item.modelGroup ? (
+        <View style={styles.groupModelRow}>{model}</View>
+      ) : (
+        model
+      );
+    },
     [
       onEditProfile,
       onEditProfiles,
       onCreateProfile,
       onSelect,
+      onToggleGroup,
       profiledLookup,
       selectedModel,
       selectedProvider,
@@ -1259,8 +1278,6 @@ function ModelRowList({
       showProviderLabel,
     ],
   );
-  const keyExtractor = useCallback((row: ProviderSelectionModelRow) => row.favoriteKey, []);
-
   if (scrolling === "independent") {
     return <IndependentModelList rows={rows} renderItem={renderItem} header={header} />;
   }
@@ -1271,7 +1288,7 @@ function ModelRowList({
         data={rows}
         renderItem={renderItem}
         ListHeaderComponent={header}
-        keyExtractor={keyExtractor}
+        keyExtractor={getModelRowKey}
         style={styles.virtualizedModelList}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -1284,7 +1301,7 @@ function ModelRowList({
     <View>
       {header}
       {rows.map((row) => (
-        <View key={row.favoriteKey}>{renderItem({ item: row })}</View>
+        <View key={getModelRowKey(row)}>{renderItem({ item: row })}</View>
       ))}
     </View>
   );
@@ -1343,7 +1360,6 @@ function ProviderModelBrowserContent({
   onEditProfile,
   profiledLookup,
   showProfilesSection = true,
-  onOpenModelGroup,
   onRetryProvider,
   isRetryingProvider,
   scrolling,
@@ -1362,37 +1378,36 @@ function ProviderModelBrowserContent({
   onEditProfile?: (profileId: string) => void;
   profiledLookup: Map<string, AgentProfilePickerRowModel[]>;
   showProfilesSection?: boolean;
-  onOpenModelGroup: (group: string) => void;
   onRetryProvider?: (provider: AgentProvider) => void;
   isRetryingProvider: boolean;
   scrolling: "sheet" | "independent";
 }) {
   const { t } = useTranslation();
-  const { groups, ungrouped } = useMemo(
-    () => partitionProviderModelRows(provider ? getProviderModelRows(provider) : []),
-    [provider],
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroup = useCallback((group: string) => {
+    setExpandedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  }, []);
+  const rows = useMemo(() => (provider ? getProviderModelRows(provider) : []), [provider]);
+  const partition = useMemo(() => partitionProviderModelRows(rows), [rows]);
+  const visibleRows = useMemo(
+    () =>
+      normalizedQuery
+        ? filterAndRankModelRows(rows, normalizedQuery)
+        : buildProviderModelList(partition, expandedGroups, selectedProvider, selectedModel),
+    [expandedGroups, normalizedQuery, partition, rows, selectedModel, selectedProvider],
   );
-  const activeGroup = view.modelGroup;
-  const visibleRows = useMemo(() => {
-    if (activeGroup) {
-      const rows = [];
-      for (const row of filterAndRankModelRows(groups.get(activeGroup) ?? [], normalizedQuery)) {
-        rows.push({ ...row, modelLabel: modelLabelWithinGroup(row.modelLabel, activeGroup) });
-      }
-      return rows;
-    }
-    return normalizedQuery && provider
-      ? filterAndRankModelRows(getProviderModelRows(provider), normalizedQuery)
-      : ungrouped;
-  }, [activeGroup, groups, normalizedQuery, provider, ungrouped]);
-  const showGroups = !activeGroup && !normalizedQuery && groups.size > 0;
   const providerProfileRows = useMemo(
     () => profiles?.rows.filter((row) => row.provider === view.providerId) ?? [],
     [profiles, view.providerId],
   );
   const profileHeader = useMemo(
     () =>
-      !activeGroup && normalizedQuery.length === 0 && showProfilesSection && profiles ? (
+      normalizedQuery.length === 0 && showProfilesSection && profiles ? (
         <AgentProfilesPickerContent
           rows={providerProfileRows}
           onApplyProfile={onApplyProfile}
@@ -1400,7 +1415,6 @@ function ProviderModelBrowserContent({
         />
       ) : undefined,
     [
-      activeGroup,
       normalizedQuery,
       onApplyProfile,
       onEditProfiles,
@@ -1409,26 +1423,6 @@ function ProviderModelBrowserContent({
       showProfilesSection,
     ],
   );
-  const header = useMemo(
-    () =>
-      showGroups ? (
-        <View>
-          {profileHeader}
-          {Array.from(groups, ([group, rows]) => (
-            <ModelGroupButton
-              key={group}
-              group={group}
-              count={rows.length}
-              onOpen={onOpenModelGroup}
-            />
-          ))}
-        </View>
-      ) : (
-        profileHeader
-      ),
-    [groups, onOpenModelGroup, profileHeader, showGroups],
-  );
-
   if (!provider) return <ModelSearchEmptyState />;
   const selection = provider.modelSelection;
   if (selection.kind === "loading") {
@@ -1451,7 +1445,7 @@ function ProviderModelBrowserContent({
       />
     );
   }
-  if (visibleRows.length === 0 && !showGroups) {
+  if (visibleRows.length === 0) {
     return profileHeader ?? <ModelSearchEmptyState />;
   }
   return (
@@ -1461,7 +1455,8 @@ function ProviderModelBrowserContent({
       selectedProvider={selectedProvider}
       selectedModel={selectedModel}
       onSelect={onSelect}
-      header={header}
+      header={profileHeader}
+      onToggleGroup={normalizedQuery ? undefined : toggleGroup}
       scrolling={scrolling}
       profiledLookup={profiledLookup}
       onCreateProfile={onCreateProfile}
@@ -1486,7 +1481,6 @@ function ModelBrowserContent({
   onCreateProfile,
   onEditProfile,
   onDrillDown,
-  onOpenModelGroup,
   onRetryProvider,
   isRetryingProvider = false,
   scrolling,
@@ -1521,6 +1515,7 @@ function ModelBrowserContent({
   if (view.kind === "provider") {
     return (
       <ProviderModelBrowserContent
+        key={view.providerId}
         serverId={serverId}
         view={view}
         provider={selectedViewProvider}
@@ -1535,7 +1530,6 @@ function ModelBrowserContent({
         onEditProfile={onEditProfile}
         profiledLookup={profiledLookup}
         showProfilesSection={showProfilesSection}
-        onOpenModelGroup={onOpenModelGroup}
         onRetryProvider={onRetryProvider}
         isRetryingProvider={isRetryingProvider}
         scrolling={scrolling}
@@ -1649,7 +1643,6 @@ export function ModelBrowser({
       onCreateProfile={onCreateProfile}
       onEditProfile={onEditProfile}
       onDrillDown={state.drillDown}
-      onOpenModelGroup={state.openModelGroup}
       onRetryProvider={onRetryProvider}
       isRetryingProvider={isRetryingProvider}
       scrolling={scrolling}
@@ -1706,6 +1699,9 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "center",
   },
   browserModelRow: isWeb ? {} : { marginBottom: theme.spacing[1] },
+  groupModelRow: {
+    paddingStart: theme.spacing[4],
+  },
   browserRowHovered: {
     backgroundColor: theme.colors.surface1,
   },

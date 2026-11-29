@@ -7,21 +7,61 @@ import {
 
 export type ModelBrowserView =
   | { kind: "all" }
-  | { kind: "provider"; providerId: string; providerLabel: string; modelGroup?: string };
+  | { kind: "provider"; providerId: string; providerLabel: string };
+
+export type ModelBrowserListItem =
+  | ProviderSelectionModelRow
+  | { group: string; count: number; expanded: boolean; containsSelection: boolean };
 
 export function partitionProviderModelRows(rows: ProviderSelectionModelRow[]) {
   const groups = new Map<string, ProviderSelectionModelRow[]>();
   const ungrouped: ProviderSelectionModelRow[] = [];
   for (const row of rows) {
-    if (!row.modelGroup) {
+    const groupName = row.modelGroup || /^([^/\s]+)\/[^/]+(?:\/[^/]+)*$/.exec(row.modelId)?.[1];
+    if (!groupName) {
       ungrouped.push(row);
       continue;
     }
-    const group = groups.get(row.modelGroup);
+    const group = groups.get(groupName);
     if (group) group.push(row);
-    else groups.set(row.modelGroup, [row]);
+    else groups.set(groupName, [row]);
+  }
+  if (groups.size === 1 && !rows.some((row) => row.modelGroup)) {
+    groups.clear();
+    return { groups, ungrouped: rows };
   }
   return { groups, ungrouped };
+}
+
+export function buildProviderModelList(
+  { groups, ungrouped }: ReturnType<typeof partitionProviderModelRows>,
+  expandedGroups: ReadonlySet<string>,
+  selectedProvider: string,
+  selectedModel: string,
+): ModelBrowserListItem[] {
+  const items: ModelBrowserListItem[] = [];
+  for (const [group, rows] of groups) {
+    const expanded = expandedGroups.has(group);
+    items.push({
+      group,
+      count: rows.length,
+      expanded,
+      containsSelection: rows.some(
+        (row) => row.provider === selectedProvider && row.modelId === selectedModel,
+      ),
+    });
+    if (expanded) {
+      for (const row of rows) {
+        items.push({
+          ...row,
+          modelGroup: group,
+          modelLabel: modelLabelWithinGroup(row.modelLabel, group),
+        });
+      }
+    }
+  }
+  items.push(...ungrouped);
+  return items;
 }
 
 export function modelLabelWithinGroup(label: string, group: string): string {

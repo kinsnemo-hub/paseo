@@ -17,7 +17,10 @@ import { ComboboxTrigger } from "@/components/ui/combobox-trigger";
 import { TailEllipsisText } from "@/components/ui/tail-ellipsis-text";
 import { useProviderIcon } from "@/components/provider-icons";
 import { ModelBrowser, useModelBrowser } from "@/components/model-browser";
-import { resolveModelBrowserScrolling } from "@/components/model-browser-view";
+import {
+  partitionProviderModelRows,
+  resolveModelBrowserScrolling,
+} from "@/components/model-browser-view";
 import { AgentControlTrigger } from "@/composer/agent-controls/control";
 import { ComposerToolbarGlyph } from "@/composer/agent-controls/glyph";
 import { resolveModelTriggerLabels } from "@/composer/agent-controls/layout";
@@ -199,10 +202,7 @@ export function CompactModelSheet({
   const rootHeader = useMemo(
     () => ({
       ...rootBrowser.header,
-      title:
-        rootBrowser.view.kind === "provider" && rootBrowser.view.modelGroup
-          ? rootBrowser.header.title
-          : t("modelSelector.selectModel"),
+      title: t("modelSelector.selectModel"),
       search:
         rootBrowser.header.search && !canSwitchProvider
           ? {
@@ -211,7 +211,7 @@ export function CompactModelSheet({
             }
           : rootBrowser.header.search,
     }),
-    [canSwitchProvider, rootBrowser.header, rootBrowser.view, t],
+    [canSwitchProvider, rootBrowser.header, t],
   );
 
   const open = useCallback(() => {
@@ -220,7 +220,7 @@ export function CompactModelSheet({
     if (
       !usesBottomSheet &&
       provider &&
-      getProviderModelRows(provider).some((row) => row.modelGroup)
+      partitionProviderModelRows(getProviderModelRows(provider)).groups.size > 0
     ) {
       rootBrowser.drillDown(provider.id, provider.label);
     } else {
